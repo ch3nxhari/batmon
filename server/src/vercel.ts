@@ -5,8 +5,14 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import devicesRouter from './routes/devices';
 import batteryRouter from './routes/battery';
+import { database } from './services/database';
 
 const app = express();
+
+// Initialize database on cold start
+database.initialize().catch(err => {
+  console.error('Database initialization failed:', err);
+});
 
 // Middleware
 app.use(helmet());
@@ -28,12 +34,24 @@ const limiter = rateLimit({
 app.use('/api/', limiter);
 
 // Health check
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: Date.now() });
+app.get('/health', async (req, res) => {
+  try {
+    // Test database connection
+    await database.getAllDevices();
+    res.json({ status: 'ok', timestamp: Date.now(), database: 'connected' });
+  } catch (err) {
+    res.status(500).json({ status: 'error', timestamp: Date.now(), database: 'disconnected', error: String(err) });
+  }
 });
 
 // API routes
 app.use('/api/devices', devicesRouter);
 app.use('/api/battery', batteryRouter);
+
+// Error handler
+app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  console.error('Unhandled error:', err);
+  res.status(500).json({ success: false, error: 'Internal server error' });
+});
 
 export default app;
