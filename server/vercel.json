@@ -1,27 +1,9 @@
 {
   "version": 2,
-  "builds": [
+  "rewrites": [
     {
-      "src": "src/vercel.ts",
-      "use": "@vercel/node"
+      "source": "/(.*)",
+      "destination": "/api"
     }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "src/vercel.ts"
-    }
-  ],
-  "env": {
-    "CORS_ORIGIN": "@cors_origin",
-    "RATE_LIMIT_WINDOW_MS": "@rate_limit_window",
-    "RATE_LIMIT_MAX": "@rate_limit_max",
-    "DATABASE_URL": "@database_url",
-    "API_KEY_SECRET": "@api_key_secret"
-  },
-  "functions": {
-    "src/vercel.ts": {
-      "maxDuration": 30
-    }
-  }
+  ]
 }
