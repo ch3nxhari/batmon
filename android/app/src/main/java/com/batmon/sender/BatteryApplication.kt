@@ -1,9 +1,9 @@
-package com.batterynotification.sender
+package com.batmon.sender
 
 import android.app.Application
 import androidx.room.Room
-import com.batterynotification.sender.database.BatteryDatabase
-import com.batterynotification.sender.network.ApiClient
+import com.batmon.sender.database.BatteryDatabase
+import com.batmon.sender.network.ApiClient
 
 class BatteryApplication : Application() {
 

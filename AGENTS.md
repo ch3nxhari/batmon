@@ -1,4 +1,4 @@
-# Battery Notification System - Project Specification
+# BatMon - Battery Notification System - Project Specification
 
 ## Overview
 Sistem notifikasi baterai cross-platform yang terdiri dari:
@@ -17,7 +17,7 @@ Sistem notifikasi baterai cross-platform yang terdiri dari:
 ## Components
 
 ### 1. Android App (Kotlin + Jetpack Compose)
-- **Package**: `com.batterynotification.sender`
+- **Package**: `com.batmon.sender`
 - **Min SDK**: 24 (Android 7.0)
 - **Target SDK**: 34
 - **Permissions**: 
@@ -34,7 +34,7 @@ Sistem notifikasi baterai cross-platform yang terdiri dari:
 ### 2. Web Server (Node.js + Express + Socket.io)
 - **Runtime**: Node.js 20+
 - **Framework**: Express + Socket.io
-- **Database**: SQLite (better-sqlite3) untuk simplicity, migrasi ke PostgreScript nanti
+- **Database**: SQLite (better-sqlite3) untuk simplicity, migrasi ke PostgreSQL nanti
 - **API Endpoints**:
   - `POST /api/devices/register` - Register device
   - `POST /api/battery` - Receive battery data
@@ -94,12 +94,12 @@ interface Device {
 ## Project Structure
 
 ```
-battery-notification/
+batmon/
 ├── AGENTS.md                 # This file
 ├── android/                  # Android App (Gradle + Kotlin)
 │   ├── app/
 │   │   ├── src/main/
-│   │   │   ├── java/com/batterynotification/sender/
+│   │   │   ├── java/com/batmon/sender/
 │   │   │   │   ├── MainActivity.kt
 │   │   │   │   ├── service/BatteryMonitorService.kt
 │   │   │   │   ├── network/ApiClient.kt

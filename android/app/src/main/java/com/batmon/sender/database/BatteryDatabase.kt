@@ -1,10 +1,10 @@
-package com.batterynotification.sender.database
+package com.batmon.sender.database
 
 import android.content.Context
 import androidx.room.Database
 import androidx.room.RoomDatabase
-import com.batterynotification.sender.model.BatteryReading
-import com.batterynotification.sender.model.Device
+import com.batmon.sender.model.BatteryReading
+import com.batmon.sender.model.Device
 
 @Database(entities = [Device::class, BatteryReading::class], version = 1, exportSchema = false)
 abstract class BatteryDatabase : RoomDatabase() {

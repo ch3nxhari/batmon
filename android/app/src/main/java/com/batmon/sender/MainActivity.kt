@@ -1,4 +1,4 @@
-package com.batterynotification.sender
+package com.batmon.sender
 
 import android.content.Intent
 import android.os.Build
@@ -30,8 +30,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.px
-import com.batterynotification.sender.model.Device
-import com.batterynotification.sender.service.BatteryMonitorService
+import com.batmon.sender.model.Device
+import com.batmon.sender.service.BatteryMonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

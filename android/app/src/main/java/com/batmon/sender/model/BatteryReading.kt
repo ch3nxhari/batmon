@@ -1,4 +1,4 @@
-package com.batterynotification.sender.model
+package com.batmon.sender.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

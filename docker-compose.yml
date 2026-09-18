@@ -15,7 +15,7 @@ services:
       - RATE_LIMIT_WINDOW_MS=60000
       - RATE_LIMIT_MAX=100
     volumes:
-      - server-data:/data
+      - batmon-data:/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/health"]
@@ -46,4 +46,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  server-data:
+  batmon-data:

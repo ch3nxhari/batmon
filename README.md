@@ -1,4 +1,4 @@
-# Battery Notification System
+# BatMon
 
 Cross-platform battery monitoring system with Android sender, Node.js server, and PWA client.
 
@@ -17,15 +17,18 @@ Cross-platform battery monitoring system with Android sender, Node.js server, an
 - **Stack**: Kotlin, Jetpack Compose, Room, Retrofit, Socket.io
 - **Features**: Foreground service, offline queue, configurable intervals
 - **Min SDK**: 24 (Android 7.0)
+- **Package**: `com.batmon.sender`
 
 ### 2. Web Server (`/server`)
 - **Stack**: Node.js 20, Express, Socket.io, SQLite (better-sqlite3)
 - **API**: REST + WebSocket for real-time updates
 - **Auth**: API Key per device (HMAC-SHA256)
+- **Docker**: `batmon-server`
 
 ### 3. Linux Client (`/client`)
 - **Stack**: React 18, TypeScript, Vite, PWA (Workbox), uPlot charts
 - **Features**: Real-time dashboard, installable PWA, offline support
+- **Docker**: `batmon-client`
 
 ## Quick Start
 
@@ -57,6 +60,8 @@ Open `/android` in Android Studio and run.
 ```bash
 docker-compose up -d
 ```
+
+Builds images: `batmon-server`, `batmon-client`, with volume `batmon-data`.
 
 ## Configuration
 

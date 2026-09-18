@@ -1,5 +1,5 @@
 {
-  "name": "battery-notification-server",
+  "name": "batmon-server",
   "version": "1.0.0",
   "description": "Battery notification server with Express and Socket.io",
   "main": "dist/index.js",

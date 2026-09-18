@@ -1,4 +1,4 @@
-package com.batterynotification.sender.service
+package com.batmon.sender.service
 
 import android.content.BroadcastReceiver
 import android.content.Context

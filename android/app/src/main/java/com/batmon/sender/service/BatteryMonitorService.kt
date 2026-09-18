@@ -1,4 +1,4 @@
-package com.batterynotification.sender.service
+package com.batmon.sender.service
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,12 +15,12 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
-import com.batterynotification.sender.BatteryApplication
-import com.batterynotification.sender.MainActivity
-import com.batterynotification.sender.model.BatteryReading
-import com.batterynotification.sender.model.ChargeType
-import com.batterynotification.sender.model.BatteryHealth
-import com.batterynotification.sender.network.ApiClient
+import com.batmon.sender.BatteryApplication
+import com.batmon.sender.MainActivity
+import com.batmon.sender.model.BatteryReading
+import com.batmon.sender.model.ChargeType
+import com.batmon.sender.model.BatteryHealth
+import com.batmon.sender.network.ApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,8 +40,8 @@ class BatteryMonitorService : LifecycleService() {
     companion object {
         const val CHANNEL_ID = "battery_monitor_channel"
         const val NOTIFICATION_ID = 1
-        const val ACTION_START = "com.batterynotification.sender.START_MONITORING"
-        const val ACTION_STOP = "com.batterynotification.sender.STOP_MONITORING"
+        const val ACTION_START = "com.batmon.sender.START_MONITORING"
+        const val ACTION_STOP = "com.batmon.sender.STOP_MONITORING"
         const val EXTRA_DEVICE_ID = "device_id"
         const val EXTRA_API_KEY = "api_key"
         const val EXTRA_INTERVAL = "interval"

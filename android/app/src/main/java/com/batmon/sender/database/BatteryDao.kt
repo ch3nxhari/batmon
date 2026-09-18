@@ -1,12 +1,12 @@
-package com.batterynotification.sender.database
+package com.batmon.sender.database
 
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
-import com.batterynotification.sender.model.BatteryReading
-import com.batterynotification.sender.model.Device
+import com.batmon.sender.model.BatteryReading
+import com.batmon.sender.model.Device
 import kotlinx.coroutines.flow.Flow
 
 @Dao

@@ -9,7 +9,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.batterynotification.sender"
+        applicationId = "com.batmon.sender"
         minSdk = 24
         targetSdk = 34
         versionCode = 1

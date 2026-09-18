@@ -1,9 +1,9 @@
-package com.batterynotification.sender.network
+package com.batmon.sender.network
 
 import android.content.Context
-import com.batterynotification.sender.BatteryApplication
-import com.batterynotification.sender.model.BatteryReading
-import com.batterynotification.sender.model.Device
+import com.batmon.sender.BatteryApplication
+import com.batmon.sender.model.BatteryReading
+import com.batmon.sender.model.Device
 import com.google.gson.GsonBuilder
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
