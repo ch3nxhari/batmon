@@ -1,23 +1,55 @@
-import Database from 'better-sqlite3';
 import { resolve } from 'path';
 import { existsSync, mkdirSync } from 'fs';
-import { BatteryReading, Device, DeviceSettings } from './types';
+import { BatteryReading, Device } from './types';
 
-const DB_PATH = process.env.DB_PATH || resolve(process.cwd(), 'database.sqlite');
+interface DatabaseAdapter {
+  initialize(): void;
+  // Device operations
+  createDevice(device: Device): void;
+  getDeviceById(id: string): Device | null;
+  getDeviceByApiKey(apiKey: string): Device | null;
+  getAllDevices(): Device[];
+  updateDeviceLastSeen(id: string): void;
+  deleteDevice(id: string): void;
+  // Battery reading operations
+  insertReading(reading: BatteryReading): number;
+  insertReadings(readings: BatteryReading[]): number[];
+  getUnsyncedReadings(deviceId: string, limit: number): BatteryReading[];
+  getRecentReadings(deviceId: string, limit: number): BatteryReading[];
+  getBatteryHistory(deviceId: string, limit: number, offset: number, startTime?: number, endTime?: number): BatteryReading[];
+  markAsSynced(ids: number[]): void;
+  deleteOldReadings(cutoff: number): number;
+  close(): void;
+}
 
-export class DatabaseService {
-  private db: Database.Database;
+let adapter: DatabaseAdapter;
 
-  constructor() {
-    const dbDir = resolve(DB_PATH, '..');
+function getAdapter(): DatabaseAdapter {
+  if (adapter) return adapter;
+
+  const dbUrl = process.env.DATABASE_URL;
+
+  if (dbUrl && dbUrl.startsWith('postgres')) {
+    adapter = new PostgresAdapter(dbUrl);
+  } else {
+    adapter = new SqliteAdapter();
+  }
+
+  adapter.initialize();
+  return adapter;
+}
+
+class SqliteAdapter implements DatabaseAdapter {
+  private Database = require('better-sqlite3');
+  private db: any;
+  private DB_PATH = process.env.DB_PATH || resolve(process.cwd(), 'database.sqlite');
+
+  initialize(): void {
+    const dbDir = resolve(this.DB_PATH, '..');
     if (!existsSync(dbDir)) {
       mkdirSync(dbDir, { recursive: true });
     }
-    this.db = new Database(DB_PATH);
-    this.initialize();
-  }
-
-  private initialize(): void {
+    this.db = new this.Database(this.DB_PATH);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS devices (
         id TEXT PRIMARY KEY,
@@ -53,39 +85,31 @@ export class DatabaseService {
     `);
   }
 
-  // Device operations
   createDevice(device: Device): void {
     const stmt = this.db.prepare(`
       INSERT INTO devices (id, name, model, android_version, api_key, created_at, last_seen, alert_threshold, critical_threshold, send_interval)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
-      device.id,
-      device.name,
-      device.model,
-      device.androidVersion,
-      device.apiKey,
-      device.createdAt,
-      device.lastSeen,
-      device.settings.alertThreshold,
-      device.settings.criticalThreshold,
-      device.settings.sendInterval
+      device.id, device.name, device.model, device.androidVersion,
+      device.apiKey, device.createdAt, device.lastSeen,
+      device.settings.alertThreshold, device.settings.criticalThreshold, device.settings.sendInterval
     );
   }
 
   getDeviceById(id: string): Device | null {
-    const row = this.db.prepare('SELECT * FROM devices WHERE id = ?').get(id) as any;
+    const row = this.db.prepare('SELECT * FROM devices WHERE id = ?').get(id);
     return row ? this.mapRowToDevice(row) : null;
   }
 
   getDeviceByApiKey(apiKey: string): Device | null {
-    const row = this.db.prepare('SELECT * FROM devices WHERE api_key = ?').get(apiKey) as any;
+    const row = this.db.prepare('SELECT * FROM devices WHERE api_key = ?').get(apiKey);
     return row ? this.mapRowToDevice(row) : null;
   }
 
   getAllDevices(): Device[] {
-    const rows = this.db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all() as any[];
-    return rows.map(this.mapRowToDevice);
+    const rows = this.db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+    return rows.map((row: any) => this.mapRowToDevice(row));
   }
 
   updateDeviceLastSeen(id: string): void {
@@ -96,24 +120,18 @@ export class DatabaseService {
     this.db.prepare('DELETE FROM devices WHERE id = ?').run(id);
   }
 
-  // Battery reading operations
   insertReading(reading: BatteryReading): number {
     const stmt = this.db.prepare(`
       INSERT INTO battery_readings (device_id, timestamp, level, is_charging, charge_type, temperature, health, voltage, technology)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const result = stmt.run(
-      reading.deviceId,
-      reading.timestamp,
-      reading.level,
-      reading.isCharging ? 1 : 0,
-      reading.chargeType || null,
-      reading.temperature || null,
-      reading.health || null,
-      reading.voltage || null,
-      reading.technology || null
+      reading.deviceId, reading.timestamp, reading.level,
+      reading.isCharging ? 1 : 0, reading.chargeType || null,
+      reading.temperature || null, reading.health || null,
+      reading.voltage || null, reading.technology || null
     );
-    return result.lastInsertRowid as number;
+    return result.lastInsertRowid;
   }
 
   insertReadings(readings: BatteryReading[]): number[] {
@@ -125,17 +143,12 @@ export class DatabaseService {
       const ids: number[] = [];
       for (const reading of readings) {
         const result = stmt.run(
-          reading.deviceId,
-          reading.timestamp,
-          reading.level,
-          reading.isCharging ? 1 : 0,
-          reading.chargeType || null,
-          reading.temperature || null,
-          reading.health || null,
-          reading.voltage || null,
-          reading.technology || null
+          reading.deviceId, reading.timestamp, reading.level,
+          reading.isCharging ? 1 : 0, reading.chargeType || null,
+          reading.temperature || null, reading.health || null,
+          reading.voltage || null, reading.technology || null
         );
-        ids.push(result.lastInsertRowid as number);
+        ids.push(result.lastInsertRowid);
       }
       return ids;
     });
@@ -148,8 +161,8 @@ export class DatabaseService {
       WHERE device_id = ? AND synced = 0 
       ORDER BY timestamp ASC 
       LIMIT ?
-    `).all(deviceId, limit) as any[];
-    return rows.map(this.mapRowToReading);
+    `).all(deviceId, limit);
+    return rows.map((row: any) => this.mapRowToReading(row));
   }
 
   getRecentReadings(deviceId: string, limit: number): BatteryReading[] {
@@ -158,28 +171,22 @@ export class DatabaseService {
       WHERE device_id = ? 
       ORDER BY timestamp DESC 
       LIMIT ?
-    `).all(deviceId, limit) as any[];
-    return rows.map(this.mapRowToReading);
+    `).all(deviceId, limit);
+    return rows.map((row: any) => this.mapRowToReading(row));
   }
 
   getBatteryHistory(deviceId: string, limit: number, offset: number, startTime?: number, endTime?: number): BatteryReading[] {
     let query = 'SELECT * FROM battery_readings WHERE device_id = ?';
     const params: any[] = [deviceId];
 
-    if (startTime) {
-      query += ' AND timestamp >= ?';
-      params.push(startTime);
-    }
-    if (endTime) {
-      query += ' AND timestamp <= ?';
-      params.push(endTime);
-    }
+    if (startTime) { query += ' AND timestamp >= ?'; params.push(startTime); }
+    if (endTime) { query += ' AND timestamp <= ?'; params.push(endTime); }
 
     query += ' ORDER BY timestamp DESC LIMIT ? OFFSET ?';
     params.push(limit, offset);
 
-    const rows = this.db.prepare(query).all(...params) as any[];
-    return rows.map(this.mapRowToReading);
+    const rows = this.db.prepare(query).all(...params);
+    return rows.map((row: any) => this.mapRowToReading(row));
   }
 
   markAsSynced(ids: number[]): void {
@@ -195,32 +202,18 @@ export class DatabaseService {
 
   private mapRowToDevice(row: any): Device {
     return {
-      id: row.id,
-      name: row.name,
-      model: row.model,
-      androidVersion: row.android_version,
-      apiKey: row.api_key,
-      createdAt: row.created_at,
-      lastSeen: row.last_seen,
-      settings: {
-        alertThreshold: row.alert_threshold,
-        criticalThreshold: row.critical_threshold,
-        sendInterval: row.send_interval
-      }
+      id: row.id, name: row.name, model: row.model,
+      androidVersion: row.android_version, apiKey: row.api_key,
+      createdAt: row.created_at, lastSeen: row.last_seen,
+      settings: { alertThreshold: row.alert_threshold, criticalThreshold: row.critical_threshold, sendInterval: row.send_interval }
     };
   }
 
   private mapRowToReading(row: any): BatteryReading {
     return {
-      deviceId: row.device_id,
-      timestamp: row.timestamp,
-      level: row.level,
-      isCharging: row.is_charging === 1,
-      chargeType: row.charge_type as BatteryReading['chargeType'],
-      temperature: row.temperature,
-      health: row.health as BatteryReading['health'],
-      voltage: row.voltage,
-      technology: row.technology
+      deviceId: row.device_id, timestamp: row.timestamp, level: row.level,
+      isCharging: row.is_charging === 1, chargeType: row.charge_type,
+      temperature: row.temperature, health: row.health, voltage: row.voltage, technology: row.technology
     };
   }
 
@@ -229,4 +222,177 @@ export class DatabaseService {
   }
 }
 
-export const database = new DatabaseService();
+class PostgresAdapter implements DatabaseAdapter {
+  private pool: any;
+  private connectionString: string;
+
+  constructor(connectionString: string) {
+    this.connectionString = connectionString;
+    const { Pool } = require('pg');
+    this.pool = new Pool({ connectionString, ssl: { rejectUnauthorized: false } });
+  }
+
+  async initialize(): Promise<void> {
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS devices (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        model TEXT NOT NULL,
+        android_version TEXT NOT NULL,
+        api_key TEXT NOT NULL UNIQUE,
+        created_at BIGINT NOT NULL,
+        last_seen BIGINT NOT NULL,
+        alert_threshold INTEGER DEFAULT 20,
+        critical_threshold INTEGER DEFAULT 10,
+        send_interval INTEGER DEFAULT 300
+      );
+
+      CREATE TABLE IF NOT EXISTS battery_readings (
+        id SERIAL PRIMARY KEY,
+        device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        timestamp BIGINT NOT NULL,
+        level INTEGER NOT NULL,
+        is_charging BOOLEAN NOT NULL,
+        charge_type TEXT,
+        temperature INTEGER,
+        health TEXT,
+        voltage INTEGER,
+        technology TEXT,
+        synced BOOLEAN DEFAULT FALSE,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_battery_device_time ON battery_readings(device_id, timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_battery_synced ON battery_readings(synced) WHERE synced = FALSE;
+    `);
+  }
+
+  createDevice(device: Device): void {
+    this.pool.query(`
+      INSERT INTO devices (id, name, model, android_version, api_key, created_at, last_seen, alert_threshold, critical_threshold, send_interval)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `, [device.id, device.name, device.model, device.androidVersion, device.apiKey, device.createdAt, device.lastSeen, device.settings.alertThreshold, device.settings.criticalThreshold, device.settings.sendInterval]);
+  }
+
+  async getDeviceById(id: string): Promise<Device | null> {
+    const { rows } = await this.pool.query('SELECT * FROM devices WHERE id = $1', [id]);
+    return rows[0] ? this.mapRowToDevice(rows[0]) : null;
+  }
+
+  async getDeviceByApiKey(apiKey: string): Promise<Device | null> {
+    const { rows } = await this.pool.query('SELECT * FROM devices WHERE api_key = $1', [apiKey]);
+    return rows[0] ? this.mapRowToDevice(rows[0]) : null;
+  }
+
+  async getAllDevices(): Promise<Device[]> {
+    const { rows } = await this.pool.query('SELECT * FROM devices ORDER BY last_seen DESC');
+    return rows.map((row: any) => this.mapRowToDevice(row));
+  }
+
+  updateDeviceLastSeen(id: string): void {
+    this.pool.query('UPDATE devices SET last_seen = $1 WHERE id = $2', [Date.now(), id]);
+  }
+
+  deleteDevice(id: string): void {
+    this.pool.query('DELETE FROM devices WHERE id = $1', [id]);
+  }
+
+  async insertReading(reading: BatteryReading): Promise<number> {
+    const { rows } = await this.pool.query(`
+      INSERT INTO battery_readings (device_id, timestamp, level, is_charging, charge_type, temperature, health, voltage, technology)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id
+    `, [reading.deviceId, reading.timestamp, reading.level, reading.isCharging, reading.chargeType, reading.temperature, reading.health, reading.voltage, reading.technology]);
+    return rows[0].id;
+  }
+
+  async insertReadings(readings: BatteryReading[]): Promise<number[]> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const ids: number[] = [];
+      for (const reading of readings) {
+        const { rows } = await client.query(`
+          INSERT INTO battery_readings (device_id, timestamp, level, is_charging, charge_type, temperature, health, voltage, technology)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id
+        `, [reading.deviceId, reading.timestamp, reading.level, reading.isCharging, reading.chargeType, reading.temperature, reading.health, reading.voltage, reading.technology]);
+        ids.push(rows[0].id);
+      }
+      await client.query('COMMIT');
+      return ids;
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async getUnsyncedReadings(deviceId: string, limit: number): Promise<BatteryReading[]> {
+    const { rows } = await this.pool.query(`
+      SELECT * FROM battery_readings 
+      WHERE device_id = $1 AND synced = FALSE 
+      ORDER BY timestamp ASC 
+      LIMIT $2
+    `, [deviceId, limit]);
+    return rows.map((row: any) => this.mapRowToReading(row));
+  }
+
+  async getRecentReadings(deviceId: string, limit: number): Promise<BatteryReading[]> {
+    const { rows } = await this.pool.query(`
+      SELECT * FROM battery_readings 
+      WHERE device_id = $1 
+      ORDER BY timestamp DESC 
+      LIMIT $2
+    `, [deviceId, limit]);
+    return rows.map((row: any) => this.mapRowToReading(row));
+  }
+
+  async getBatteryHistory(deviceId: string, limit: number, offset: number, startTime?: number, endTime?: number): Promise<BatteryReading[]> {
+    let query = 'SELECT * FROM battery_readings WHERE device_id = $1';
+    const params: any[] = [deviceId];
+    let paramIndex = 2;
+
+    if (startTime) { query += ` AND timestamp >= $${paramIndex++}`; params.push(startTime); }
+    if (endTime) { query += ` AND timestamp <= $${paramIndex++}`; params.push(endTime); }
+
+    query += ` ORDER BY timestamp DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`;
+    params.push(limit, offset);
+
+    const { rows } = await this.pool.query(query, params);
+    return rows.map((row: any) => this.mapRowToReading(row));
+  }
+
+  async markAsSynced(ids: number[]): Promise<void> {
+    if (ids.length === 0) return;
+    const placeholders = ids.map((_, i) => `$${i + 1}`).join(',');
+    await this.pool.query(`UPDATE battery_readings SET synced = TRUE WHERE id IN (${placeholders})`, ids);
+  }
+
+  async deleteOldReadings(cutoff: number): Promise<number> {
+    const { rowCount } = await this.pool.query('DELETE FROM battery_readings WHERE timestamp < $1', [cutoff]);
+    return rowCount || 0;
+  }
+
+  private mapRowToDevice(row: any): Device {
+    return {
+      id: row.id, name: row.name, model: row.model,
+      androidVersion: row.android_version, apiKey: row.api_key,
+      createdAt: row.created_at, lastSeen: row.last_seen,
+      settings: { alertThreshold: row.alert_threshold, criticalThreshold: row.critical_threshold, sendInterval: row.send_interval }
+    };
+  }
+
+  private mapRowToReading(row: any): BatteryReading {
+    return {
+      deviceId: row.device_id, timestamp: row.timestamp, level: row.level,
+      isCharging: row.is_charging, chargeType: row.charge_type,
+      temperature: row.temperature, health: row.health, voltage: row.voltage, technology: row.technology
+    };
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+}
+
+export const database = getAdapter();

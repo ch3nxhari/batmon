@@ -28,7 +28,7 @@ const historyQuerySchema = z.object({
 });
 
 // Single battery reading
-router.post('/', (req: AuthenticatedRequest, res: Response) => {
+router.post('/', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -40,15 +40,13 @@ router.post('/', (req: AuthenticatedRequest, res: Response) => {
 
   const reading = parseResult.data;
   
-  // Verify device ID matches authenticated device
   if (reading.deviceId !== req.device.id) {
     return res.status(403).json({ success: false, error: 'Device ID mismatch' });
   }
 
   try {
-    const readingId = database.insertReading(reading);
+    const readingId = await database.insertReading(reading);
     
-    // Emit via WebSocket
     req.app.get('ws')?.emitBatteryReading(req.device.id, reading);
     
     const response: ApiResponse<{ id: number }> = {
@@ -63,7 +61,7 @@ router.post('/', (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Batch battery readings
-router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
+router.post('/batch', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -75,16 +73,14 @@ router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
 
   const readings = parseResult.data;
   
-  // Verify all device IDs match
   const invalidReadings = readings.filter(r => r.deviceId !== req.device!.id);
   if (invalidReadings.length > 0) {
     return res.status(403).json({ success: false, error: 'Device ID mismatch in batch' });
   }
 
   try {
-    const ids = database.insertReadings(readings);
+    const ids = await database.insertReadings(readings);
     
-    // Emit latest reading via WebSocket
     const latest = readings[readings.length - 1];
     req.app.get('ws')?.emitBatteryReading(req.device.id, latest);
     
@@ -100,12 +96,11 @@ router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Get battery history for device
-router.get('/:deviceId', (req: AuthenticatedRequest, res: Response) => {
+router.get('/:deviceId', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
 
-  // Users can only access their own device history unless admin
   if (req.device.id !== req.params.deviceId) {
     return res.status(403).json({ success: false, error: 'Forbidden' });
   }
@@ -118,7 +113,7 @@ router.get('/:deviceId', (req: AuthenticatedRequest, res: Response) => {
   const { limit, offset, startTime, endTime } = parseResult.data;
 
   try {
-    const readings = database.getBatteryHistory(req.device.id, limit, offset, startTime, endTime);
+    const readings = await database.getBatteryHistory(req.device.id, limit, offset, startTime, endTime);
     res.json({ success: true, data: readings });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to fetch history' });
@@ -126,7 +121,7 @@ router.get('/:deviceId', (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Get unsynced readings (for Android app to retry)
-router.get('/:deviceId/unsynced', (req: AuthenticatedRequest, res: Response) => {
+router.get('/:deviceId/unsynced', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -138,7 +133,7 @@ router.get('/:deviceId/unsynced', (req: AuthenticatedRequest, res: Response) => 
   const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
 
   try {
-    const readings = database.getUnsyncedReadings(req.device.id, limit);
+    const readings = await database.getUnsyncedReadings(req.device.id, limit);
     res.json({ success: true, data: readings });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to fetch unsynced readings' });
@@ -146,7 +141,7 @@ router.get('/:deviceId/unsynced', (req: AuthenticatedRequest, res: Response) => 
 });
 
 // Mark readings as synced
-router.post('/:deviceId/synced', (req: AuthenticatedRequest, res: Response) => {
+router.post('/:deviceId/synced', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -161,7 +156,7 @@ router.post('/:deviceId/synced', (req: AuthenticatedRequest, res: Response) => {
   }
 
   try {
-    database.markAsSynced(ids);
+    await database.markAsSynced(ids);
     res.json({ success: true, message: 'Marked as synced' });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to mark as synced' });

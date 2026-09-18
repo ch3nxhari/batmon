@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { database } from '../services/database';
 import { generateApiKey, generateDeviceId, AuthenticatedRequest } from '../services/auth';
-import { Device, DeviceSettings, ApiResponse } from '../types';
+import { Device, ApiResponse } from '../types';
 
 const router = Router();
 
@@ -19,7 +19,7 @@ const settingsSchema = z.object({
 });
 
 // Register new device
-router.post('/register', (req: Request, res: Response) => {
+router.post('/register', async (req: Request, res: Response) => {
   const parseResult = registerSchema.safeParse(req.body);
   if (!parseResult.success) {
     return res.status(400).json({ success: false, error: 'Invalid request body', details: parseResult.error.errors });
@@ -46,13 +46,8 @@ router.post('/register', (req: Request, res: Response) => {
   };
 
   try {
-    database.createDevice(device);
-    
-    // Return device without exposing API key in response body (but we do for initial setup)
-    const response: ApiResponse<Device> = {
-      success: true,
-      data: device
-    };
+    await database.createDevice(device);
+    const response: ApiResponse<Device> = { success: true, data: device };
     res.status(201).json(response);
   } catch (error) {
     console.error('Registration error:', error);
@@ -61,10 +56,9 @@ router.post('/register', (req: Request, res: Response) => {
 });
 
 // Get all devices (admin)
-router.get('/', (req: Request, res: Response) => {
+router.get('/', async (req: Request, res: Response) => {
   try {
-    const devices = database.getAllDevices();
-    // Don't expose API keys in list
+    const devices = await database.getAllDevices();
     const safeDevices = devices.map(({ apiKey, ...device }) => device);
     res.json({ success: true, data: safeDevices });
   } catch (error) {
@@ -73,12 +67,11 @@ router.get('/', (req: Request, res: Response) => {
 });
 
 // Get device by ID (authenticated)
-router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
+router.get('/:id', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
 
-  // Users can only access their own device unless admin
   if (req.device.id !== req.params.id) {
     return res.status(403).json({ success: false, error: 'Forbidden' });
   }
@@ -88,7 +81,7 @@ router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Update device settings
-router.patch('/:id/settings', (req: AuthenticatedRequest, res: Response) => {
+router.patch('/:id/settings', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -110,7 +103,7 @@ router.patch('/:id/settings', (req: AuthenticatedRequest, res: Response) => {
   if (sendInterval !== undefined) device.settings.sendInterval = sendInterval;
 
   try {
-    database.createDevice(device); // Using createDevice as upsert (would need ON CONFLICT in real impl)
+    await database.createDevice(device);
     res.json({ success: true, data: device });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to update settings' });
@@ -118,7 +111,7 @@ router.patch('/:id/settings', (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Delete device
-router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -128,7 +121,7 @@ router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
   }
 
   try {
-    database.deleteDevice(req.device.id);
+    await database.deleteDevice(req.device.id);
     res.json({ success: true, message: 'Device deleted' });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to delete device' });
