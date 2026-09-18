@@ -24,9 +24,11 @@ import com.batmon.sender.network.ApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import android.content.pm.ServiceInfo
 
 class BatteryMonitorService : LifecycleService() {
 
@@ -169,19 +171,31 @@ class BatteryMonitorService : LifecycleService() {
 
     private fun getCurrentBatteryReading(): BatteryReading? {
         deviceId?.let { id ->
-            val batteryManager = getSystemService(BatteryManager::class.java)
-            val level = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 0
-            val isCharging = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS) == BatteryManager.BATTERY_STATUS_CHARGING
-            val chargePlug = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val batteryStatus: Intent? = applicationContext.registerReceiver(null, intentFilter)
             
-            val chargeType = when {
-                chargePlug == BatteryManager.BATTERY_PLUGGED_WIRELESS -> ChargeType.WIRELESS
-                chargePlug == BatteryManager.BATTERY_PLUGGED_AC || chargePlug == BatteryManager.BATTERY_PLUGGED_USB -> ChargeType.WIRED
+            if (batteryStatus == null) return null
+
+            val level = batteryStatus.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            val batteryPct = if (level != -1 && scale != -1) {
+                (level * 100 / scale.toFloat()).toInt()
+            } else 0
+
+            val status = batteryStatus.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                             status == BatteryManager.BATTERY_STATUS_FULL
+
+            val chargePlug = batteryStatus.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+            val chargeType = when (chargePlug) {
+                BatteryManager.BATTERY_PLUGGED_WIRELESS -> ChargeType.WIRELESS
+                BatteryManager.BATTERY_PLUGGED_AC, BatteryManager.BATTERY_PLUGGED_USB -> ChargeType.WIRED
                 else -> ChargeType.UNKNOWN
             }
 
-            val temperature = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_TEMPERATURE)
-            val health = when (batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_HEALTH)) {
+            val temperature = batteryStatus.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+            val healthStatus = batteryStatus.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
+            val health = when (healthStatus) {
                 BatteryManager.BATTERY_HEALTH_GOOD -> BatteryHealth.GOOD
                 BatteryManager.BATTERY_HEALTH_OVERHEAT -> BatteryHealth.OVERHEAT
                 BatteryManager.BATTERY_HEALTH_DEAD -> BatteryHealth.DEAD
@@ -189,13 +203,13 @@ class BatteryMonitorService : LifecycleService() {
                 else -> BatteryHealth.UNKNOWN
             }
 
-            val voltage = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_VOLTAGE)
-            val technology = batteryManager?.getProperty(BatteryManager.BATTERY_PROPERTY_TECHNOLOGY)
+            val voltage = batteryStatus.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+            val technology = batteryStatus.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)
 
             return BatteryReading(
                 deviceId = id,
                 timestamp = System.currentTimeMillis(),
-                level = level,
+                level = batteryPct,
                 isCharging = isCharging,
                 chargeType = chargeType.value,
                 temperature = temperature,
