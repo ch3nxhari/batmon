@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+/android/app/build/
+/android/.gradle/
+/android/build/
+
+# Build outputs
+/server/dist/
+/client/dist/
+/client/build/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+/android/local.properties
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Database
+/server/database.sqlite
+/server/database.sqlite-*
+
+# Android
+/android/captures/
+/android/*.apk
+/android/*.aab
+
+# Coverage
+coverage/
+
+# Misc
+*.pem
+.vercel
+.netlify
