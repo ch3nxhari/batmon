@@ -3,10 +3,12 @@ package com.batmon.sender.database
 import android.content.Context
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import com.batmon.sender.model.BatteryReading
 import com.batmon.sender.model.Device
 
 @Database(entities = [Device::class, BatteryReading::class], version = 1, exportSchema = false)
+@TypeConverters(Converters::class)
 abstract class BatteryDatabase : RoomDatabase() {
     abstract fun batteryDao(): BatteryDao
 

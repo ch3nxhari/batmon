@@ -1,5 +1,6 @@
 package com.batmon.sender.model
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.google.gson.annotations.SerializedName
@@ -13,7 +14,7 @@ data class Device(
     @SerializedName("apiKey") val apiKey: String,
     @SerializedName("createdAt") val createdAt: Long,
     @SerializedName("lastSeen") var lastSeen: Long,
-    @SerializedName("settings") val settings: DeviceSettings
+    @Embedded @SerializedName("settings") val settings: DeviceSettings
 ) {
     companion object {
         fun create(
