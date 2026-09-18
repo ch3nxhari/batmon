@@ -37,7 +37,7 @@ android {
         compose = true
     }
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.11"
+        kotlinCompilerExtensionVersion = "2.0.21"
     }
     packagingOptions {
         resources {
@@ -47,7 +47,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
     val roomVersion = "2.6.1"
     val retrofitVersion = "2.11.0"
     val okhttpVersion = "4.12.0"
