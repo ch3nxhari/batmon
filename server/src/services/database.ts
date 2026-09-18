@@ -32,7 +32,11 @@ function getAdapter(): DatabaseAdapter {
   if (dbUrl && dbUrl.startsWith('postgres')) {
     adapter = new PostgresAdapter(dbUrl);
   } else {
-    adapter = new SqliteAdapter();
+    try {
+      adapter = new SqliteAdapter();
+    } catch (e) {
+      throw new Error('Database not configured. Set DATABASE_URL for PostgreSQL or install better-sqlite3 for SQLite.');
+    }
   }
 
   adapter.initialize();
@@ -40,11 +44,22 @@ function getAdapter(): DatabaseAdapter {
 }
 
 class SqliteAdapter implements DatabaseAdapter {
-  private Database = require('better-sqlite3');
+  private Database: any;
   private db: any;
   private DB_PATH = process.env.DB_PATH || resolve(process.cwd(), 'database.sqlite');
 
+  constructor() {
+    try {
+      this.Database = require('better-sqlite3');
+    } catch (e) {
+      throw new Error('better-sqlite3 not installed. Run "npm install better-sqlite3" or set DATABASE_URL for PostgreSQL.');
+    }
+  }
+
   initialize(): void {
+    if (!this.Database) {
+      throw new Error('better-sqlite3 not available');
+    }
     const dbDir = resolve(this.DB_PATH, '..');
     if (!existsSync(dbDir)) {
       mkdirSync(dbDir, { recursive: true });
