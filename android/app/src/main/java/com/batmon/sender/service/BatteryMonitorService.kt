@@ -119,7 +119,7 @@ class BatteryMonitorService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_battery)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Battery Monitor")
             .setContentText(content)
             .setContentIntent(pendingIntent)
