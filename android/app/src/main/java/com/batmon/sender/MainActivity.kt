@@ -1,12 +1,22 @@
 package com.batmon.sender
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -17,18 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.fillMaxSize
-import androidx.compose.ui.layout.fillMaxWidth
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.batmon.sender.model.Device
 import com.batmon.sender.service.BatteryMonitorService
 import com.batmon.sender.ui.theme.BatteryNotificationTheme
@@ -50,17 +53,18 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MainScreen() {
-    val serverUrl by remember { mutableStateOf("https://your-server.com") }
-    val deviceName by remember { mutableStateOf("My Phone") }
-    val sendInterval by remember { mutableStateOf("300") }
-    val isMonitoring by remember { mutableStateOf(false) }
-    val statusText by remember { mutableStateOf("Not monitoring") }
-    val batteryLevel by remember { mutableStateOf(0) }
-    val isCharging by remember { mutableStateOf(false) }
-    val deviceId by remember { mutableStateOf("") }
-    val apiKey by remember { mutableStateOf("") }
+    var serverUrl by remember { mutableStateOf("https://your-server.com") }
+    var deviceName by remember { mutableStateOf("My Phone") }
+    var sendInterval by remember { mutableStateOf("300") }
+    var isMonitoring by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf("Not monitoring") }
+    var batteryLevel by remember { mutableStateOf(0) }
+    var isCharging by remember { mutableStateOf(false) }
+    var deviceId by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
 
     val scope = remember { CoroutineScope(Dispatchers.IO) }
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -69,7 +73,7 @@ fun MainScreen() {
     ) {
         Text("Battery Notification Sender", fontSize = 24.sp, fontWeight = FontWeight.Bold)
 
-        Card(modifier = Modifier.fillMaxWidth(), elevation = 4.dp) {
+        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Server Configuration", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 TextField(
@@ -89,12 +93,12 @@ fun MainScreen() {
                     onValueChange = { sendInterval = it },
                     label = { Text("Send Interval (seconds)") },
                     modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = androidx.compose.ui.text.input.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth(), elevation = 4.dp) {
+        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Device Info", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -108,7 +112,7 @@ fun MainScreen() {
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth(), elevation = 4.dp) {
+        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Battery Status", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -117,12 +121,12 @@ fun MainScreen() {
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Status:")
-                    Text(if (isCharging) "Charging" else "Discharging", fontWeight = FontWeight.Bold, color = if (isCharging) Color.Green else Color.Orange)
+                    Text(if (isCharging) "Charging" else "Discharging", fontWeight = FontWeight.Bold, color = if (isCharging) Color.Green else Color(0xFFFFA500))
                 }
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth(), elevation = 4.dp) {
+        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Status", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(statusText, fontSize = 16.sp, color = Color.Gray)
@@ -133,80 +137,68 @@ fun MainScreen() {
             Button(
                 onClick = {
                     if (!isMonitoring) {
-                        startMonitoring()
+                        if (deviceId.isEmpty() || apiKey.isEmpty()) {
+                            statusText = "Please register device first"
+                        } else {
+                            val intent = Intent(context, BatteryMonitorService::class.java).apply {
+                                action = BatteryMonitorService.ACTION_START
+                                putExtra(BatteryMonitorService.EXTRA_DEVICE_ID, deviceId)
+                                putExtra(BatteryMonitorService.EXTRA_API_KEY, apiKey)
+                                putExtra(BatteryMonitorService.EXTRA_INTERVAL, sendInterval.toLongOrNull() ?: 300L)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                context.startForegroundService(intent)
+                            } else {
+                                context.startService(intent)
+                            }
+                            isMonitoring = true
+                            statusText = "Monitoring started"
+                        }
                     } else {
-                        stopMonitoring()
+                        val intent = Intent(context, BatteryMonitorService::class.java).apply {
+                            action = BatteryMonitorService.ACTION_STOP
+                        }
+                        context.stopService(intent)
+                        isMonitoring = false
+                        statusText = "Monitoring stopped"
                     }
                 },
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                colors = ButtonDefaults.buttonColors(
                     containerColor = if (isMonitoring) Color.Red else Color.Green
                 )
             ) {
                 Text(if (isMonitoring) "Stop Monitoring" else "Start Monitoring", fontWeight = FontWeight.Bold)
             }
             Button(
-                onClick = { registerDevice() },
+                onClick = {
+                    statusText = "Registering device..."
+                    scope.launch {
+                        try {
+                            val newDeviceId = UUID.randomUUID().toString()
+                            val newApiKey = UUID.randomUUID().toString()
+                            val device = Device.create(
+                                id = newDeviceId,
+                                name = deviceName,
+                                model = Build.MODEL,
+                                androidVersion = Build.VERSION.RELEASE,
+                                apiKey = newApiKey
+                            )
+                            val db = BatteryApplication.instance.database
+                            db.batteryDao().insertDevice(device)
+                            
+                            deviceId = newDeviceId
+                            apiKey = newApiKey
+                            statusText = "Device registered successfully"
+                        } catch (e: Exception) {
+                            statusText = "Registration failed: ${e.message}"
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().weight(1f)
             ) {
                 Text("Register Device", fontWeight = FontWeight.Bold)
             }
         }
-    }
-
-    fun registerDevice() {
-        statusText = "Registering device..."
-        scope.launch {
-            try {
-                val newDeviceId = UUID.randomUUID().toString()
-                val newApiKey = UUID.randomUUID().toString()
-                val device = Device.create(
-                    id = newDeviceId,
-                    name = deviceName,
-                    model = Build.MODEL,
-                    androidVersion = Build.VERSION.RELEASE,
-                    apiKey = newApiKey
-                )
-                val db = BatteryApplication.instance.database
-                db.batteryDao().insertDevice(device)
-
-                // TODO: Send to server for registration
-                
-                deviceId = newDeviceId
-                apiKey = newApiKey
-                statusText = "Device registered successfully"
-            } catch (e: Exception) {
-                statusText = "Registration failed: ${e.message}"
-            }
-        }
-    }
-
-    fun startMonitoring() {
-        if (deviceId.isEmpty() || apiKey.isEmpty()) {
-            statusText = "Please register device first"
-            return
-        }
-        val intent = Intent(this@MainActivity, BatteryMonitorService::class.java).apply {
-            action = BatteryMonitorService.ACTION_START
-            putExtra(BatteryMonitorService.EXTRA_DEVICE_ID, deviceId)
-            putExtra(BatteryMonitorService.EXTRA_API_KEY, apiKey)
-            putExtra(BatteryMonitorService.EXTRA_INTERVAL, sendInterval.toLongOrNull() ?: 300L)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
-        isMonitoring = true
-        statusText = "Monitoring started"
-    }
-
-    fun stopMonitoring() {
-        val intent = Intent(this@MainActivity, BatteryMonitorService::class.java).apply {
-            action = BatteryMonitorService.ACTION_STOP
-        }
-        stopService(intent)
-        isMonitoring = false
-        statusText = "Monitoring stopped"
     }
 }
