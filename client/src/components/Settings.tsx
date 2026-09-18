@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useDeviceStore } from '../hooks/useDevices';
-import { api } from '../services/api';
 
 export function Settings() {
   const { devices, fetchDevices, registerDevice, deleteDevice } = useDeviceStore();

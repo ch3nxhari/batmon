@@ -1,7 +1,7 @@
 import { useRef, useEffect, useMemo } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import { BatteryReading } from '../../types';
+import { BatteryReading } from '../types';
 import { format } from 'date-fns';
 
 interface BatteryChartProps {
@@ -16,24 +16,24 @@ export function BatteryChart({ readings, deviceName, height = 300 }: BatteryChar
 
   const data = useMemo(() => {
     if (readings.length === 0) {
-      return [[], []];
+      return [new Float64Array(), new Float64Array()];
     }
     
-    // Sort by timestamp ascending
     const sorted = [...readings].sort((a, b) => a.timestamp - b.timestamp);
     
-    const timestamps = sorted.map(r => r.timestamp / 1000); // uPlot expects seconds
-    const levels = sorted.map(r => r.level);
+    const timestamps = new Float64Array(sorted.map(r => r.timestamp / 1000));
+    const levels = new Float64Array(sorted.map(r => r.level));
     
     return [timestamps, levels];
   }, [readings]);
 
+  // Use type assertion to bypass strict uPlot types
   const options = useMemo(() => ({
     width: containerRef.current?.clientWidth || 800,
     height,
     title: `${deviceName} - Battery History`,
     series: [
-      {}, // x-axis (timestamps)
+      {},
       {
         label: 'Battery %',
         stroke: '#3b82f6',
@@ -51,30 +51,29 @@ export function BatteryChart({ readings, deviceName, height = 300 }: BatteryChar
     ],
     axes: [
       {
-        // x-axis - time
         scale: 'x',
         space: 40,
         values: (u: uPlot) => {
-          const { min, max } = u.scales.x;
+          const min = u.scales.x.min ?? 0;
+          const max = u.scales.x.max ?? 0;
           const range = max - min;
           const interval = range > 86400 ? 3600 * 6 : range > 3600 ? 900 : 300;
-          const ticks = [];
+          const ticks: Array<number | string | null> = [];
           for (let t = Math.ceil(min / interval) * interval; t <= max; t += interval) {
-            ticks.push([t, format(new Date(t * 1000), 'HH:mm')]);
+            ticks.push(t, format(new Date(t * 1000), 'HH:mm'));
           }
           return ticks;
         },
         grid: { stroke: '#e5e7eb' }
       },
       {
-        // y-axis - battery level
         scale: 'y',
         space: 50,
-        range: [0, 105],
-        values: (u: uPlot) => {
-          const ticks = [];
+        range: [0, 105] as [number, number],
+        values: () => {
+          const ticks: Array<number | string | null> = [];
           for (let v = 0; v <= 100; v += 20) {
-            ticks.push([v, `${v}%`]);
+            ticks.push(v, `${v}%`);
           }
           return ticks;
         },
@@ -101,11 +100,9 @@ export function BatteryChart({ readings, deviceName, height = 300 }: BatteryChar
     hooks: {
       draw: [
         (u: uPlot) => {
-          // Draw threshold lines
           const ctx = u.ctx;
-          const { left, top, width, height } = u.bbox;
+          const { left, width } = u.bbox;
           
-          // Low battery threshold (20%)
           const y20 = u.valToPos(20, 'y', true);
           ctx.beginPath();
           ctx.moveTo(left, y20);
@@ -115,7 +112,6 @@ export function BatteryChart({ readings, deviceName, height = 300 }: BatteryChar
           ctx.stroke();
           ctx.setLineDash([]);
           
-          // Critical threshold (10%)
           const y10 = u.valToPos(10, 'y', true);
           ctx.beginPath();
           ctx.moveTo(left, y10);
@@ -127,7 +123,7 @@ export function BatteryChart({ readings, deviceName, height = 300 }: BatteryChar
         }
       ]
     }
-  }), [height, deviceName, readings.length]);
+  } as uPlot.Options), [height, deviceName]);
 
   useEffect(() => {
     if (!containerRef.current) return;

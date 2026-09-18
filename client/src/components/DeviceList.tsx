@@ -1,4 +1,4 @@
-import { Device, BatteryReading } from '../../types';
+import { Device } from '../types';
 import { formatDistanceToNow } from 'date-fns';
 
 interface DeviceListProps {
@@ -93,7 +93,7 @@ function BatteryIndicator({ level, isCharging }: BatteryIndicatorProps) {
   const color = level <= 10 ? '#ef4444' : level <= 20 ? '#f59e0b' : '#22c55e';
   
   return (
-    <div className="battery-indicator" style={{ '--battery-color': color }}>
+    <div className="battery-indicator">
       <div 
         className="battery-fill" 
         style={{ width: `${level}%`, backgroundColor: color }}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { BatteryReading, Device } from '../types';
+import { BatteryReading } from '../types';
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'http://localhost:3000';
 
@@ -15,7 +15,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [connectedDevices, setConnectedDevices] = useState<string[]>([]);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
   const connect = useCallback((apiKey: string) => {
     if (socketRef.current?.connected) {
@@ -84,7 +84,6 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     socketRef.current?.emit('unsubscribe:device', { deviceId });
   }, []);
 
-  // Auto-connect if apiKey provided
   useEffect(() => {
     if (options.apiKey) {
       connect(options.apiKey);

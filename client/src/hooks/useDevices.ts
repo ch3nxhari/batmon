@@ -22,7 +22,7 @@ interface DeviceState {
 
 export const useDeviceStore = create<DeviceState>()(
   devtools(
-    (set, get) => ({
+    (set) => ({
       devices: [],
       selectedDeviceId: null,
       isLoading: false,

@@ -111,9 +111,7 @@ function App() {
                 devices={devices}
                 selectedDeviceId={selectedDeviceId}
                 onSelect={selectDevice}
-                onDelete={(id) => {
-                  // Delete handled in settings
-                }}
+                onDelete={() => {}}
               />
             </aside>
             
