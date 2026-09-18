@@ -10,9 +10,12 @@ import { database } from './services/database';
 const app = express();
 
 // Initialize database on cold start
-database.initialize().catch(err => {
-  console.error('Database initialization failed:', err);
-});
+const initPromise = database.initialize();
+if (initPromise && typeof initPromise.then === 'function') {
+  initPromise.catch((err: Error) => {
+    console.error('Database initialization failed:', err);
+  });
+}
 
 // Middleware
 app.use(helmet());
