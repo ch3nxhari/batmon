@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.LifecycleService
 import com.batmon.sender.BatteryApplication
 import com.batmon.sender.MainActivity
 import com.batmon.sender.model.BatteryReading
@@ -30,7 +29,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import android.content.pm.ServiceInfo
 
-class BatteryMonitorService : LifecycleService() {
+class BatteryMonitorService : Service() {
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private var batteryReceiver: BatteryBroadcastReceiver? = null

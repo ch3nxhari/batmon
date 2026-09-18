@@ -17,7 +17,6 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import java.util.concurrent.TimeUnit
-import javax.inject.Singleton
 
 interface ApiService {
     @POST("devices/register")
@@ -51,15 +50,10 @@ data class ApiResponse<T>(
     val error: String? = null
 )
 
-object ApiClient {
-    private const val BASE_URL = "https://your-server.com/api/"
-    private const val TIMEOUT_SECONDS = 30L
-
-    @Volatile private var instance: ApiClient? = null
-
+class ApiClient private constructor() {
     val apiService: ApiService
 
-    private constructor() {
+    init {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BODY
         }
@@ -92,15 +86,22 @@ object ApiClient {
         apiService = retrofit.create(ApiService::class.java)
     }
 
-    fun getInstance(): ApiClient {
-        return instance ?: synchronized(this) {
-            instance ?: ApiClient().also { instance = it }
-        }
-    }
-
-    fun create(): ApiClient = getInstance()
-
     fun updateBaseUrl(newBaseUrl: String) {
         // Would need to recreate retrofit instance
+    }
+
+    companion object {
+        private const val BASE_URL = "https://your-server.com/api/"
+        private const val TIMEOUT_SECONDS = 30L
+
+        @Volatile private var instance: ApiClient? = null
+
+        fun getInstance(): ApiClient {
+            return instance ?: synchronized(this) {
+                instance ?: ApiClient().also { instance = it }
+            }
+        }
+
+        fun create(): ApiClient = getInstance()
     }
 }

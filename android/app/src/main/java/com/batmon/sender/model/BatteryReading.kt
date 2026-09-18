@@ -18,7 +18,7 @@ data class BatteryReading(
     @SerializedName("technology") val technology: String? = null,
     @SerializedName("synced") val isSynced: Boolean = false
 ) {
-    fun toJson(): Map<String, Any> = mapOf(
+    fun toJson(): Map<String, Any?> = mapOf(
         "deviceId" to deviceId,
         "timestamp" to timestamp,
         "level" to level,
