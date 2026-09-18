@@ -27,26 +27,28 @@ export class WebSocketService {
   }
 
   private setupMiddleware(): void {
-    this.io.use((socket: ClientSocket, next) => {
-      const apiKey = socket.handshake.auth.apiKey || socket.handshake.query.apiKey;
+    this.io.use(async (socket, next) => {
+      const s = socket as unknown as ClientSocket;
+      const apiKey = s.handshake.auth.apiKey || s.handshake.query.apiKey;
       
       if (!apiKey) {
         return next(new Error('API key required'));
       }
 
-      const device = database.getDeviceByApiKey(apiKey as string);
+      const device = await Promise.resolve(database.getDeviceByApiKey(apiKey as string));
       if (!device) {
         return next(new Error('Invalid API key'));
       }
 
-      socket.deviceId = device.id;
-      socket.isAuthenticated = true;
+      s.deviceId = (device as Device).id;
+      s.isAuthenticated = true;
       next();
     });
   }
 
   private setupEventHandlers(): void {
-    this.io.on('connection', (socket: ClientSocket) => {
+    this.io.on('connection', (rawSocket) => {
+      const socket = rawSocket as unknown as ClientSocket;
       if (!socket.deviceId) return;
 
       console.log(`Device connected: ${socket.deviceId}`);

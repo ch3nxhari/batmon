@@ -1,25 +1,25 @@
 import { resolve } from 'path';
 import { existsSync, mkdirSync } from 'fs';
-import { BatteryReading, Device } from './types';
+import { BatteryReading, Device } from '../types';
 
 interface DatabaseAdapter {
-  initialize(): void;
+  initialize(): void | Promise<void>;
   // Device operations
-  createDevice(device: Device): void;
-  getDeviceById(id: string): Device | null;
-  getDeviceByApiKey(apiKey: string): Device | null;
-  getAllDevices(): Device[];
-  updateDeviceLastSeen(id: string): void;
-  deleteDevice(id: string): void;
+  createDevice(device: Device): void | Promise<void>;
+  getDeviceById(id: string): Device | null | Promise<Device | null>;
+  getDeviceByApiKey(apiKey: string): Device | null | Promise<Device | null>;
+  getAllDevices(): Device[] | Promise<Device[]>;
+  updateDeviceLastSeen(id: string): void | Promise<void>;
+  deleteDevice(id: string): void | Promise<void>;
   // Battery reading operations
-  insertReading(reading: BatteryReading): number;
-  insertReadings(readings: BatteryReading[]): number[];
-  getUnsyncedReadings(deviceId: string, limit: number): BatteryReading[];
-  getRecentReadings(deviceId: string, limit: number): BatteryReading[];
-  getBatteryHistory(deviceId: string, limit: number, offset: number, startTime?: number, endTime?: number): BatteryReading[];
-  markAsSynced(ids: number[]): void;
-  deleteOldReadings(cutoff: number): number;
-  close(): void;
+  insertReading(reading: BatteryReading): number | Promise<number>;
+  insertReadings(readings: BatteryReading[]): number[] | Promise<number[]>;
+  getUnsyncedReadings(deviceId: string, limit: number): BatteryReading[] | Promise<BatteryReading[]>;
+  getRecentReadings(deviceId: string, limit: number): BatteryReading[] | Promise<BatteryReading[]>;
+  getBatteryHistory(deviceId: string, limit: number, offset: number, startTime?: number, endTime?: number): BatteryReading[] | Promise<BatteryReading[]>;
+  markAsSynced(ids: number[]): void | Promise<void>;
+  deleteOldReadings(cutoff: number): number | Promise<number>;
+  close(): void | Promise<void>;
 }
 
 let adapter: DatabaseAdapter;

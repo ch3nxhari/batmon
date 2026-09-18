@@ -14,15 +14,18 @@ export function authenticateDevice(req: AuthenticatedRequest, res: Response, nex
     return;
   }
 
-  const device = database.getDeviceByApiKey(apiKey);
-  if (!device) {
-    res.status(401).json({ success: false, error: 'Invalid API key' });
-    return;
-  }
+  Promise.resolve(database.getDeviceByApiKey(apiKey)).then((device) => {
+    if (!device) {
+      res.status(401).json({ success: false, error: 'Invalid API key' });
+      return;
+    }
 
-  req.device = device;
-  database.updateDeviceLastSeen(device.id);
-  next();
+    req.device = device;
+    database.updateDeviceLastSeen(device.id);
+    next();
+  }).catch(() => {
+    res.status(500).json({ success: false, error: 'Auth error' });
+  });
 }
 
 export function generateApiKey(): string {
