@@ -15,12 +15,19 @@ export interface Device {
   name: string;
   model: string;
   androidVersion: string;
-  apiKey: string;
+  // The server strips this from the public device list; it is only present on
+  // responses that authenticate with a key (e.g. pairing).
+  apiKey?: string;
   createdAt: number;
   lastSeen: number;
   settings: DeviceSettings;
   isOnline?: boolean;
   lastReading?: BatteryReading;
+}
+
+export interface PairingInfo {
+  code: string;
+  expiresAt: number;
 }
 
 export interface DeviceSettings {

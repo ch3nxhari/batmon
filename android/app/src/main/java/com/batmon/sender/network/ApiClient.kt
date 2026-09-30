@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 
 interface ApiService {
     @POST("devices/register")
-    suspend fun registerDevice(@Body device: Device): ApiResponse<Device>
+    suspend fun registerDevice(@Body device: RegisterDeviceRequest): RegisterResponse
 
     @POST("battery")
     suspend fun sendBatteryReading(
@@ -48,6 +48,28 @@ data class ApiResponse<T>(
     val success: Boolean,
     val data: T? = null,
     val error: String? = null
+)
+
+data class RegisterDeviceRequest(
+    val name: String,
+    val model: String,
+    val androidVersion: String
+)
+
+/**
+ * A pairing code is issued with every registration so the dashboard can be
+ * linked to this device by typing the code once.
+ */
+data class PairingInfo(
+    val code: String,
+    val expiresAt: Long
+)
+
+data class RegisterResponse(
+    val success: Boolean,
+    val data: Device? = null,
+    val error: String? = null,
+    val pairing: PairingInfo? = null
 )
 
 class ApiClient private constructor() {
@@ -91,7 +113,7 @@ class ApiClient private constructor() {
     }
 
     companion object {
-        private const val BASE_URL = "https://your-server.com/api/"
+        private const val BASE_URL = "https://batmon-server.vercel.app/api/"
         private const val TIMEOUT_SECONDS = 30L
 
         @Volatile private var instance: ApiClient? = null

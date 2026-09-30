@@ -12,6 +12,11 @@ interface DatabaseAdapter {
   updateDeviceLastSeen(id: string): void | Promise<void>;
   updateDeviceSettings(id: string, settings: Device['settings']): void | Promise<void>;
   deleteDevice(id: string): void | Promise<void>;
+  // Pairing operations
+  createPairingCode(code: string, deviceId: string, expiresAt: number): void | Promise<void>;
+  consumePairingCode(code: string): string | null | Promise<string | null>;
+  deletePairingCodesForDevice(deviceId: string): void | Promise<void>;
+  deleteExpiredPairingCodes(now: number): void | Promise<void>;
   // Battery reading operations
   insertReading(reading: BatteryReading): number | Promise<number>;
   insertReadings(readings: BatteryReading[]): number[] | Promise<number[]>;
@@ -123,6 +128,16 @@ class SqliteAdapter implements DatabaseAdapter {
         FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS pairing_codes (
+        code TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER DEFAULT (strftime('%s', 'now')),
+        FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pairing_device ON pairing_codes(device_id);
+
       CREATE INDEX IF NOT EXISTS idx_battery_device_time ON battery_readings(device_id, timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_battery_synced ON battery_readings(synced) WHERE synced = 0;
     `);
@@ -167,6 +182,31 @@ class SqliteAdapter implements DatabaseAdapter {
 
   deleteDevice(id: string): void {
     this.db.prepare('DELETE FROM devices WHERE id = ?').run(id);
+  }
+
+  createPairingCode(code: string, deviceId: string, expiresAt: number): void {
+    this.db.prepare('INSERT OR REPLACE INTO pairing_codes (code, device_id, expires_at) VALUES (?, ?, ?)')
+      .run(code, deviceId, expiresAt);
+  }
+
+  consumePairingCode(code: string): string | null {
+    const row = this.db.prepare('SELECT device_id, expires_at FROM pairing_codes WHERE code = ?').get(code) as
+      | { device_id: string; expires_at: number }
+      | undefined;
+    if (!row) return null;
+
+    // Single-use: remove it before returning so a code cannot be replayed.
+    this.db.prepare('DELETE FROM pairing_codes WHERE code = ?').run(code);
+    if (row.expires_at < Date.now()) return null;
+    return row.device_id;
+  }
+
+  deletePairingCodesForDevice(deviceId: string): void {
+    this.db.prepare('DELETE FROM pairing_codes WHERE device_id = ?').run(deviceId);
+  }
+
+  deleteExpiredPairingCodes(now: number): void {
+    this.db.prepare('DELETE FROM pairing_codes WHERE expires_at < ?').run(now);
   }
 
   insertReading(reading: BatteryReading): number {
@@ -311,6 +351,15 @@ class PostgresAdapter implements DatabaseAdapter {
         created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT
       );
 
+      CREATE TABLE IF NOT EXISTS pairing_codes (
+        code TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        expires_at BIGINT NOT NULL,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pairing_device ON pairing_codes(device_id);
+
       CREATE INDEX IF NOT EXISTS idx_battery_device_time ON battery_readings(device_id, timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_battery_synced ON battery_readings(synced) WHERE synced = FALSE;
     `);
@@ -351,6 +400,34 @@ class PostgresAdapter implements DatabaseAdapter {
 
   async deleteDevice(id: string): Promise<void> {
     await this.pool.query('DELETE FROM devices WHERE id = $1', [id]);
+  }
+
+  async createPairingCode(code: string, deviceId: string, expiresAt: number): Promise<void> {
+    await this.pool.query(`
+      INSERT INTO pairing_codes (code, device_id, expires_at) VALUES ($1, $2, $3)
+      ON CONFLICT (code) DO UPDATE SET device_id = EXCLUDED.device_id, expires_at = EXCLUDED.expires_at
+    `, [code, deviceId, expiresAt]);
+  }
+
+  async consumePairingCode(code: string): Promise<string | null> {
+    // DELETE ... RETURNING makes the lookup and the single-use removal atomic,
+    // so two dashboards racing on the same code cannot both win.
+    const { rows } = await this.pool.query(
+      'DELETE FROM pairing_codes WHERE code = $1 RETURNING device_id, expires_at',
+      [code]
+    );
+    const row = rows[0];
+    if (!row) return null;
+    if (Number(row.expires_at) < Date.now()) return null;
+    return row.device_id;
+  }
+
+  async deletePairingCodesForDevice(deviceId: string): Promise<void> {
+    await this.pool.query('DELETE FROM pairing_codes WHERE device_id = $1', [deviceId]);
+  }
+
+  async deleteExpiredPairingCodes(now: number): Promise<void> {
+    await this.pool.query('DELETE FROM pairing_codes WHERE expires_at < $1', [now]);
   }
 
   async insertReading(reading: BatteryReading): Promise<number> {

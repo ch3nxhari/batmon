@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import { Device, BatteryReading } from '../types';
 import { api } from '../services/api';
+import { getDeviceKey, removeDeviceKey } from '../services/deviceKeys';
 
 interface DeviceState {
   devices: Device[];
@@ -89,10 +90,17 @@ export const useDeviceStore = create<DeviceState>()(
       },
 
       deleteDevice: async (deviceId) => {
+        const apiKey = getDeviceKey(deviceId);
+        if (!apiKey) {
+          set({ error: 'This device is not paired yet', isLoading: false });
+          return;
+        }
+
         set({ isLoading: true, error: null });
         try {
-          const response = await api.deleteDevice(deviceId);
+          const response = await api.deleteDevice(deviceId, apiKey);
           if (response.success) {
+            removeDeviceKey(deviceId);
             set(state => ({
               devices: state.devices.filter(d => d.id !== deviceId),
               selectedDeviceId: state.selectedDeviceId === deviceId ? null : state.selectedDeviceId,

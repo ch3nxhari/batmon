@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import devicesRouter from './routes/devices';
 import batteryRouter from './routes/battery';
+import pairingRouter from './routes/pairing';
 import { database } from './services/database';
 
 const app = express();
@@ -42,9 +43,20 @@ app.get('/health', async (_req, res) => {
   }
 });
 
+// A pairing code is short, so guesses must be throttled far harder than the
+// general API limit.
+const pairingLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: parseInt(process.env.PAIRING_RATE_LIMIT_MAX || '10'),
+  message: { success: false, error: 'Too many pairing attempts, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 // API routes
 app.use('/api/devices', devicesRouter);
 app.use('/api/battery', batteryRouter);
+app.use('/api/pair', pairingLimiter, pairingRouter);
 
 // Error handler
 app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {

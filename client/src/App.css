@@ -390,6 +390,78 @@ body {
 }
 
 /* --------------------------------------------------------------------------
+   Pairing panel
+   -------------------------------------------------------------------------- */
+
+.pairing-panel {
+  max-width: 480px;
+  margin: 0 auto;
+  padding-top: var(--space-xl);
+  text-align: center;
+}
+
+.pairing-panel h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  margin-bottom: var(--space-sm);
+}
+
+.pairing-hint {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  margin-bottom: var(--space-lg);
+}
+
+.pairing-form {
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: center;
+}
+
+.pairing-input {
+  flex: 1;
+  max-width: 220px;
+  padding: 0.75rem 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-align: center;
+  text-transform: uppercase;
+  font-family: var(--font-mono, monospace);
+  color: var(--text);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.pairing-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.pairing-submit {
+  padding: 0.75rem 1.5rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--primary);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.pairing-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pairing-error {
+  margin-top: var(--space-md);
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+/* --------------------------------------------------------------------------
    Device detail
    -------------------------------------------------------------------------- */
 

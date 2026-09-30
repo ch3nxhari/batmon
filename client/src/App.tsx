@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDeviceStore } from './hooks/useDevices';
 import { useWebSocket } from './hooks/useWebSocket';
 import { DeviceList } from './components/DeviceList';
 import { BatteryChart } from './components/BatteryChart';
 import { Settings } from './components/Settings';
+import { PairingPanel } from './components/PairingPanel';
 import { BatteryReading, Device } from './types';
 import { api } from './services/api';
+import { getDeviceKey } from './services/deviceKeys';
 import './App.css';
 
 function App() {
@@ -13,8 +15,10 @@ function App() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'settings'>('dashboard');
   const [history, setHistory] = useState<BatteryReading[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [pairedVersion, setPairedVersion] = useState(0);
 
   const selectedDevice = devices.find(d => d.id === selectedDeviceId);
+  const selectedDeviceKey = selectedDevice ? getDeviceKey(selectedDevice.id) : null;
 
   const handleBatteryReading = (reading: BatteryReading) => {
     updateDeviceReading(reading.deviceId, reading);
@@ -38,24 +42,40 @@ function App() {
   };
 
   const { isConnected, connect, disconnect, subscribeToDevice } = useWebSocket({
-    apiKey: selectedDevice?.apiKey,
+    apiKey: selectedDeviceKey ?? undefined,
     onBatteryReading: handleBatteryReading,
     onDeviceOnline: handleDeviceOnline,
     onDeviceOffline: handleDeviceOffline
   });
+
+  const loadHistory = useCallback(async () => {
+    if (!selectedDevice || !selectedDeviceKey) return;
+    setHistoryLoading(true);
+    try {
+      const response = await api.getBatteryHistory(selectedDevice.id, selectedDeviceKey, { limit: 200 });
+      if (response.success && response.data) {
+        // Server returns newest first; chart expects oldest first.
+        setHistory([...response.data].reverse());
+      }
+    } catch (error) {
+      console.error('Failed to load history:', error);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [selectedDevice, selectedDeviceKey]);
 
   useEffect(() => {
     fetchDevices();
   }, [fetchDevices]);
 
   useEffect(() => {
-    if (selectedDevice?.apiKey) {
-      connect(selectedDevice.apiKey);
+    if (selectedDeviceKey) {
+      connect(selectedDeviceKey);
     } else {
       disconnect();
     }
     return () => disconnect();
-  }, [selectedDevice?.apiKey, connect, disconnect]);
+  }, [selectedDeviceKey, connect, disconnect]);
 
   useEffect(() => {
     if (selectedDeviceId && isConnected) {
@@ -69,24 +89,8 @@ function App() {
     } else {
       setHistory([]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDeviceId]);
+  }, [selectedDeviceId, pairedVersion, loadHistory]);
 
-  const loadHistory = async () => {
-    if (!selectedDevice?.apiKey) return;
-    setHistoryLoading(true);
-    try {
-      const response = await api.getBatteryHistory(selectedDevice.id, { limit: 200 });
-      if (response.success && response.data) {
-        // Server returns newest first; chart expects oldest first.
-        setHistory([...response.data].reverse());
-      }
-    } catch (error) {
-      console.error('Failed to load history:', error);
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
 
   return (
     <div className="app">
@@ -126,9 +130,16 @@ function App() {
                 onDelete={() => {}}
               />
             </aside>
-            
             <section className="content">
-              {selectedDevice ? (
+              {selectedDevice && !selectedDeviceKey ? (
+                <PairingPanel
+                  device={selectedDevice}
+                  onPaired={() => {
+                    setPairedVersion(v => v + 1);
+                    fetchDevices();
+                  }}
+                />
+              ) : selectedDevice ? (
                 <DeviceDetail device={selectedDevice} history={history} loading={historyLoading} />
               ) : (
                 <div className="empty-dashboard">

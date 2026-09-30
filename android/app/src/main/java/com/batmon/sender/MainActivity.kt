@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +33,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.batmon.sender.model.Device
+import com.batmon.sender.network.ApiClient
+import com.batmon.sender.network.RegisterDeviceRequest
 import com.batmon.sender.service.BatteryMonitorService
 import com.batmon.sender.ui.theme.BatMonColors
 import com.batmon.sender.ui.theme.BatMonShapes
@@ -61,7 +66,6 @@ import com.batmon.sender.ui.theme.BatteryNotificationTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,6 +146,7 @@ fun MainScreen() {
     val (batteryLevel, isCharging) = rememberBatteryState()
     var deviceId by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
+    var pairingCode by remember { mutableStateOf("") }
 
     val scope = remember { CoroutineScope(Dispatchers.IO) }
     val context = LocalContext.current
@@ -192,6 +197,34 @@ fun MainScreen() {
                 label = "API Key",
                 value = if (apiKey.isEmpty()) "Not registered" else "${apiKey.take(16)}…"
             )
+        }
+
+        if (pairingCode.isNotEmpty()) {
+            SectionCard(title = "Pair with Dashboard") {
+                Text(
+                    text = "Enter this code in the BatMon dashboard to link it to this phone. It expires in 10 minutes.",
+                    fontSize = BatMonTypography.BodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = pairingCode,
+                    fontSize = BatMonTypography.TitleLarge,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 6.sp,
+                    color = BatMonColors.Primary
+                )
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("BatMon pairing code", pairingCode))
+                        statusText = "Pairing code copied"
+                    },
+                    shape = BatMonShapes.Small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Copy code")
+                }
+            }
         }
 
         SectionCard(title = "Status") {
@@ -264,20 +297,26 @@ fun MainScreen() {
                     statusText = "Registering device..."
                     scope.launch {
                         try {
-                            val newDeviceId = UUID.randomUUID().toString()
-                            val newApiKey = UUID.randomUUID().toString()
-                            val device = Device.create(
-                                id = newDeviceId,
-                                name = deviceName,
-                                model = Build.MODEL,
-                                androidVersion = Build.VERSION.RELEASE,
-                                apiKey = newApiKey
+                            val response = ApiClient.getInstance().apiService.registerDevice(
+                                RegisterDeviceRequest(
+                                    name = deviceName,
+                                    model = Build.MODEL,
+                                    androidVersion = Build.VERSION.RELEASE
+                                )
                             )
-                            val db = BatteryApplication.instance.database
-                            db.batteryDao().insertDevice(device)
 
-                            deviceId = newDeviceId
-                            apiKey = newApiKey
+                            val registered = response.data
+                            if (!response.success || registered == null) {
+                                statusText = "Registration failed: ${response.error ?: "unknown error"}"
+                                return@launch
+                            }
+
+                            val db = BatteryApplication.instance.database
+                            db.batteryDao().insertDevice(registered)
+
+                            deviceId = registered.id
+                            apiKey = registered.apiKey
+                            pairingCode = response.pairing?.code ?: ""
                             statusText = "Device registered successfully"
                         } catch (e: Exception) {
                             statusText = "Registration failed: ${e.message}"

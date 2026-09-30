@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { database } from '../services/database';
 import { generateApiKey, generateDeviceId, AuthenticatedRequest, authenticateDevice } from '../services/auth';
+import { issuePairingCode } from '../services/pairing';
 import { Device, ApiResponse } from '../types';
 
 const router = Router();
@@ -47,7 +48,12 @@ router.post('/register', async (req: Request, res: Response) => {
 
   try {
     await database.createDevice(device);
-    const response: ApiResponse<Device> = { success: true, data: device };
+    const { code, expiresAt } = await issuePairingCode(device.id);
+    const response = {
+      success: true,
+      data: device,
+      pairing: { code, expiresAt }
+    };
     res.status(201).json(response);
   } catch (error) {
     console.error('Registration error:', error);
