@@ -78,7 +78,10 @@ export class WebSocketService {
       });
 
       socket.on('subscribe:device', (data: { deviceId: string }) => {
-        if (data.deviceId === socket.deviceId || socket.handshake.query.admin === 'true') {
+        // The owning device and any connected dashboard (an authenticated
+        // device client) may subscribe to a device room to receive readings.
+        if (!data?.deviceId) return;
+        if (data.deviceId === socket.deviceId || socket.isAuthenticated) {
           socket.join(`device:${data.deviceId}`);
         }
       });

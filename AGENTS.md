@@ -1,3 +1,10 @@
+# Contribution Rules
+
+- All activities MUST use English: code, identifiers, comments, commit messages, documentation, issues, and pull requests.
+- The only exception is user-facing communication when the user addresses the project in another language.
+
+---
+
 # BatMon - Battery Notification System - Project Specification
 
 ## Overview

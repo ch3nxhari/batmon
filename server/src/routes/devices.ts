@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { database } from '../services/database';
-import { generateApiKey, generateDeviceId, AuthenticatedRequest } from '../services/auth';
+import { generateApiKey, generateDeviceId, AuthenticatedRequest, authenticateDevice } from '../services/auth';
 import { Device, ApiResponse } from '../types';
 
 const router = Router();
@@ -67,7 +67,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // Get device by ID (authenticated)
-router.get('/:id', async (req: AuthenticatedRequest, res: Response) => {
+router.get('/:id', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -81,7 +81,7 @@ router.get('/:id', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Update device settings
-router.patch('/:id/settings', async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/:id/settings', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -111,7 +111,7 @@ router.patch('/:id/settings', async (req: AuthenticatedRequest, res: Response) =
 });
 
 // Delete device
-router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }

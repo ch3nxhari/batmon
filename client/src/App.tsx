@@ -5,6 +5,7 @@ import { DeviceList } from './components/DeviceList';
 import { BatteryChart } from './components/BatteryChart';
 import { Settings } from './components/Settings';
 import { BatteryReading, Device } from './types';
+import { api } from './services/api';
 import './App.css';
 
 function App() {
@@ -36,7 +37,7 @@ function App() {
     setDeviceOnline(deviceId, false);
   };
 
-  const { isConnected, connect, disconnect } = useWebSocket({
+  const { isConnected, connect, disconnect, subscribeToDevice } = useWebSocket({
     apiKey: selectedDevice?.apiKey,
     onBatteryReading: handleBatteryReading,
     onDeviceOnline: handleDeviceOnline,
@@ -57,21 +58,28 @@ function App() {
   }, [selectedDevice?.apiKey, connect, disconnect]);
 
   useEffect(() => {
+    if (selectedDeviceId && isConnected) {
+      subscribeToDevice(selectedDeviceId);
+    }
+  }, [selectedDeviceId, isConnected, subscribeToDevice]);
+
+  useEffect(() => {
     if (selectedDeviceId) {
       loadHistory();
     } else {
       setHistory([]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDeviceId]);
 
   const loadHistory = async () => {
-    if (!selectedDeviceId) return;
+    if (!selectedDevice?.apiKey) return;
     setHistoryLoading(true);
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/battery/${selectedDeviceId}?limit=200`);
-      const data = await response.json();
-      if (data.success && data.data) {
-        setHistory(data.data.reverse());
+      const response = await api.getBatteryHistory(selectedDevice.id, { limit: 200 });
+      if (response.success && response.data) {
+        // Server returns newest first; chart expects oldest first.
+        setHistory([...response.data].reverse());
       }
     } catch (error) {
       console.error('Failed to load history:', error);

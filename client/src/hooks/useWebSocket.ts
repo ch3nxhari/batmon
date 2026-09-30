@@ -18,9 +18,16 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
   const connect = useCallback((apiKey: string) => {
-    if (socketRef.current?.connected) {
+    // If already connected with the same API key, keep the existing socket.
+    const currentAuth = socketRef.current?.auth as { apiKey?: string } | undefined;
+    if (socketRef.current?.connected && currentAuth?.apiKey === apiKey) {
       return;
     }
+
+    // Otherwise (different device/key or stale socket) reconnect cleanly.
+    socketRef.current?.disconnect();
+    socketRef.current = null;
+
 
     const socket = io(WS_URL, {
       auth: { apiKey },

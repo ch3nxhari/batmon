@@ -1,13 +1,13 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { database } from '../services/database';
-import { AuthenticatedRequest } from '../services/auth';
+import { AuthenticatedRequest, authenticateDevice } from '../services/auth';
 import { BatteryReading, ApiResponse } from '../types';
 
 const router = Router();
 
 const readingSchema = z.object({
-  deviceId: z.string(),
+  deviceId: z.string().optional(),
   timestamp: z.number(),
   level: z.number().min(0).max(100),
   isCharging: z.boolean(),
@@ -28,7 +28,7 @@ const historyQuerySchema = z.object({
 });
 
 // Single battery reading
-router.post('/', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -38,8 +38,8 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
     return res.status(400).json({ success: false, error: 'Invalid reading data', details: parseResult.error.errors });
   }
 
-  const reading = parseResult.data;
-  
+  const reading = { ...parseResult.data, deviceId: parseResult.data.deviceId ?? req.device.id };
+
   if (reading.deviceId !== req.device.id) {
     return res.status(403).json({ success: false, error: 'Device ID mismatch' });
   }
@@ -61,7 +61,7 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Batch battery readings
-router.post('/batch', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/batch', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -71,8 +71,11 @@ router.post('/batch', async (req: AuthenticatedRequest, res: Response) => {
     return res.status(400).json({ success: false, error: 'Invalid batch data', details: parseResult.error.errors });
   }
 
-  const readings = parseResult.data;
-  
+  const readings = parseResult.data.map((r) => ({
+    ...r,
+    deviceId: r.deviceId ?? req.device!.id
+  }));
+
   const invalidReadings = readings.filter(r => r.deviceId !== req.device!.id);
   if (invalidReadings.length > 0) {
     return res.status(403).json({ success: false, error: 'Device ID mismatch in batch' });
@@ -96,7 +99,7 @@ router.post('/batch', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Get battery history for device
-router.get('/:deviceId', async (req: AuthenticatedRequest, res: Response) => {
+router.get('/:deviceId', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -121,7 +124,7 @@ router.get('/:deviceId', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Get unsynced readings (for Android app to retry)
-router.get('/:deviceId/unsynced', async (req: AuthenticatedRequest, res: Response) => {
+router.get('/:deviceId/unsynced', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -141,7 +144,7 @@ router.get('/:deviceId/unsynced', async (req: AuthenticatedRequest, res: Respons
 });
 
 // Mark readings as synced
-router.post('/:deviceId/synced', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:deviceId/synced', authenticateDevice, async (req: AuthenticatedRequest, res: Response) => {
   if (!req.device) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
