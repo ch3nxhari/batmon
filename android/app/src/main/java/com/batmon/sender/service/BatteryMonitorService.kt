@@ -23,6 +23,7 @@ import com.batmon.sender.network.ApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,6 +47,7 @@ class BatteryMonitorService : Service() {
         const val EXTRA_DEVICE_ID = "device_id"
         const val EXTRA_API_KEY = "api_key"
         const val EXTRA_INTERVAL = "interval"
+        const val PREFS_NAME = "battery_monitor_prefs"
     }
 
     override fun onCreate() {
@@ -60,10 +62,41 @@ class BatteryMonitorService : Service() {
             return START_NOT_STICKY
         }
 
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
         intent?.let {
-            deviceId = it.getStringExtra(EXTRA_DEVICE_ID)
-            apiKey = it.getStringExtra(EXTRA_API_KEY)
-            sendInterval = it.getLongExtra(EXTRA_INTERVAL, 300L) * 1000
+            val newDeviceId = it.getStringExtra(EXTRA_DEVICE_ID)
+            val newApiKey = it.getStringExtra(EXTRA_API_KEY)
+            val newInterval = it.getLongExtra(EXTRA_INTERVAL, 0L)
+
+            if (!newDeviceId.isNullOrBlank() && !newApiKey.isNullOrBlank()) {
+                deviceId = newDeviceId
+                apiKey = newApiKey
+                prefs.edit()
+                    .putString(EXTRA_DEVICE_ID, newDeviceId)
+                    .putString(EXTRA_API_KEY, newApiKey)
+                    .apply()
+            }
+            if (newInterval > 0L) {
+                sendInterval = newInterval * 1000
+                prefs.edit().putLong(EXTRA_INTERVAL, newInterval).apply()
+            }
+        }
+
+        // Fall back to persisted credentials (START_STICKY restart / boot)
+        if (deviceId.isNullOrBlank() || apiKey.isNullOrBlank()) {
+            deviceId = prefs.getString(EXTRA_DEVICE_ID, null)
+            apiKey = prefs.getString(EXTRA_API_KEY, null)
+        }
+        val savedInterval = prefs.getLong(EXTRA_INTERVAL, 0L)
+        if (sendInterval == 300L && savedInterval > 0L) {
+            sendInterval = savedInterval * 1000
+        }
+
+        // No credentials available yet: stop instead of crashing later on apiKey!!
+        if (deviceId.isNullOrBlank() || apiKey.isNullOrBlank()) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         registerBatteryReceiver()
@@ -131,7 +164,7 @@ class BatteryMonitorService : Service() {
 
     private fun schedulePeriodicSend() {
         scope.launch {
-            while (!scope.coroutineContext[Job]!!.isCancelled) {
+            while (isActive) {
                 delay(sendInterval)
                 sendBatteryData()
             }
@@ -140,31 +173,32 @@ class BatteryMonitorService : Service() {
 
     private fun sendBatteryData() {
         scope.launch {
-            val reading = getCurrentBatteryReading()
-            reading?.let {
-                val db = BatteryApplication.instance.database
-                db.batteryDao().insertReading(it)
+            val key = apiKey ?: return@launch
+            val reading = getCurrentBatteryReading() ?: return@launch
 
-                // Try to send to server
-                try {
-                    val apiClient = BatteryApplication.instance.apiClient
-                    val response = apiClient.apiService.sendBatteryReading(apiKey!!, it)
-                    if (response.success) {
-                        db.batteryDao().markAsSynced(listOf(it.id))
-                    }
-                } catch (e: Exception) {
-                    // Queue for later retry
+            val db = BatteryApplication.instance.database
+            // insertReading returns the generated primary key (Long)
+            val rowId = db.batteryDao().insertReading(reading)
+
+            // Try to send to server
+            try {
+                val apiClient = BatteryApplication.instance.apiClient
+                val response = apiClient.apiService.sendBatteryReading(key, reading)
+                if (response.success) {
+                    db.batteryDao().markAsSynced(listOf(rowId))
                 }
-
-                // Update notification
-                val notification = buildNotification(
-                    "Battery: ${it.level}% ${if (it.isCharging) "Charging" else "Discharging"}",
-                    it.level,
-                    it.isCharging
-                )
-                val manager = getSystemService(NotificationManager::class.java)
-                manager.notify(NOTIFICATION_ID, notification)
+            } catch (e: Exception) {
+                // Queue for later retry: row stays with isSynced = false
             }
+
+            // Update notification
+            val notification = buildNotification(
+                "Battery: ${reading.level}% ${if (reading.isCharging) "Charging" else "Discharging"}",
+                reading.level,
+                reading.isCharging
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(NOTIFICATION_ID, notification)
         }
     }
 
@@ -224,7 +258,7 @@ class BatteryMonitorService : Service() {
         scope.cancel()
         batteryReceiver?.let { unregisterReceiver(it) }
         wakeLock?.release()
-        stopForeground(true)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
@@ -235,4 +269,5 @@ class BatteryMonitorService : Service() {
             // Battery state changed - could trigger immediate send if needed
         }
     }
+
 }
