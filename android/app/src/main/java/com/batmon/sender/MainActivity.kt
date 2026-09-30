@@ -9,19 +9,30 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -30,15 +41,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.batmon.sender.model.Device
 import com.batmon.sender.service.BatteryMonitorService
+import com.batmon.sender.ui.theme.BatMonColors
+import com.batmon.sender.ui.theme.BatMonShapes
+import com.batmon.sender.ui.theme.BatMonSpacing
+import com.batmon.sender.ui.theme.BatMonTypography
 import com.batmon.sender.ui.theme.BatteryNotificationTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +125,13 @@ private fun readBatteryCharging(context: Context): Boolean {
         status == BatteryManager.BATTERY_STATUS_FULL
 }
 
+/** Returns the semantic color for a battery level, matching the web client. */
+private fun batteryColor(level: Int): Color = when {
+    level <= 10 -> BatMonColors.Danger
+    level <= 20 -> BatMonColors.Warning
+    else -> BatMonColors.Success
+}
+
 @Composable
 fun MainScreen() {
     var serverUrl by remember { mutableStateOf("https://your-server.com") }
@@ -122,73 +147,74 @@ fun MainScreen() {
     val context = LocalContext.current
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(BatMonSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(BatMonSpacing.lg)
     ) {
-        Text("Battery Notification Sender", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        AppHeader(isMonitoring = isMonitoring)
 
-        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Server Configuration", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                TextField(
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it },
-                    label = { Text("Server URL") },
-                    modifier = Modifier.fillMaxWidth()
+        BatteryHero(level = batteryLevel, isCharging = isCharging)
+
+        SectionCard(title = "Server Configuration") {
+            OutlinedTextField(
+                value = serverUrl,
+                onValueChange = { serverUrl = it },
+                label = { Text("Server URL") },
+                singleLine = true,
+                shape = BatMonShapes.Small,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = deviceName,
+                onValueChange = { deviceName = it },
+                label = { Text("Device Name") },
+                singleLine = true,
+                shape = BatMonShapes.Small,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = sendInterval,
+                onValueChange = { sendInterval = it },
+                label = { Text("Send Interval (seconds)") },
+                singleLine = true,
+                shape = BatMonShapes.Small,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        SectionCard(title = "Device Info") {
+            InfoRow(label = "Device ID", value = deviceId.ifEmpty { "Not registered" })
+            InfoRow(
+                label = "API Key",
+                value = if (apiKey.isEmpty()) "Not registered" else "${apiKey.take(16)}…"
+            )
+        }
+
+        SectionCard(title = "Status") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(BatMonShapes.Pill)
+                        .background(if (isMonitoring) BatMonColors.Success else BatMonColors.Disabled)
                 )
-                TextField(
-                    value = deviceName,
-                    onValueChange = { deviceName = it },
-                    label = { Text("Device Name") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextField(
-                    value = sendInterval,
-                    onValueChange = { sendInterval = it },
-                    label = { Text("Send Interval (seconds)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                Spacer(Modifier.width(BatMonSpacing.sm))
+                Text(
+                    text = statusText,
+                    fontSize = BatMonTypography.Body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Device Info", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Device ID:")
-                    Text(deviceId.ifEmpty { "Not registered" }, fontWeight = FontWeight.Bold)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("API Key:")
-                    Text(apiKey.ifEmpty { "Not registered" }.take(20) + "...", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Battery Status", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Level:")
-                    Text("$batteryLevel%", fontWeight = FontWeight.Bold, color = if (batteryLevel < 20) Color.Red else Color.Green)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Status:")
-                    Text(if (isCharging) "Charging" else "Discharging", fontWeight = FontWeight.Bold, color = if (isCharging) Color.Green else Color(0xFFFFA500))
-                }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Status", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(statusText, fontSize = 16.sp, color = Color.Gray)
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(BatMonSpacing.md)
+        ) {
             Button(
                 onClick = {
                     if (!isMonitoring) {
@@ -218,12 +244,20 @@ fun MainScreen() {
                         statusText = "Monitoring stopped"
                     }
                 },
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
+                shape = BatMonShapes.Small,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isMonitoring) Color.Red else Color.Green
+                    containerColor = if (isMonitoring) BatMonColors.Danger else BatMonColors.Success,
+                    contentColor = BatMonColors.Surface
                 )
             ) {
-                Text(if (isMonitoring) "Stop Monitoring" else "Start Monitoring", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isMonitoring) "Stop" else "Start",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = BatMonTypography.Body
+                )
             }
             Button(
                 onClick = {
@@ -241,7 +275,7 @@ fun MainScreen() {
                             )
                             val db = BatteryApplication.instance.database
                             db.batteryDao().insertDevice(device)
-                            
+
                             deviceId = newDeviceId
                             apiKey = newApiKey
                             statusText = "Device registered successfully"
@@ -250,10 +284,175 @@ fun MainScreen() {
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
+                shape = BatMonShapes.Small
             ) {
-                Text("Register Device", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Register",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = BatMonTypography.Body
+                )
             }
         }
+
+        Spacer(Modifier.height(BatMonSpacing.sm))
+    }
+}
+
+@Composable
+private fun AppHeader(isMonitoring: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "BatMon",
+                fontSize = BatMonTypography.TitleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Battery Notification Sender",
+                fontSize = BatMonTypography.BodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        StatusPill(
+            text = if (isMonitoring) "Monitoring" else "Idle",
+            color = if (isMonitoring) BatMonColors.Success else BatMonColors.Disabled
+        )
+    }
+}
+
+@Composable
+private fun StatusPill(text: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .clip(BatMonShapes.Pill)
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = BatMonSpacing.md, vertical = BatMonSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(BatMonShapes.Pill)
+                .background(color)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            fontSize = BatMonTypography.Label,
+            fontWeight = FontWeight.Medium,
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun BatteryHero(level: Int, isCharging: Boolean) {
+    val color = batteryColor(level)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = BatMonShapes.Large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.padding(BatMonSpacing.xl)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "$level",
+                    fontSize = 56.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = color
+                )
+                Text(
+                    text = "%",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    modifier = Modifier.padding(bottom = 8.dp, start = 2.dp)
+                )
+                Spacer(Modifier.weight(1f))
+                if (isCharging) {
+                    StatusPill(text = "Charging", color = BatMonColors.Success)
+                } else {
+                    StatusPill(text = "Discharging", color = BatMonColors.Warning)
+                }
+            }
+
+            Spacer(Modifier.height(BatMonSpacing.md))
+
+            // Gradient progress bar echoing the web client's battery fill.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(BatMonShapes.Pill)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(level.coerceIn(0, 100) / 100f)
+                        .height(10.dp)
+                        .clip(BatMonShapes.Pill)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(color.copy(alpha = 0.75f), color)
+                            )
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = BatMonShapes.Large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(BatMonSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(BatMonSpacing.md)
+        ) {
+            Text(
+                text = title,
+                fontSize = BatMonTypography.Title,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = BatMonTypography.Body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            fontSize = BatMonTypography.Body,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

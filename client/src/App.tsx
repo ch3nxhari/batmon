@@ -91,18 +91,21 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Battery Notification</h1>
+        <div className="app-brand">
+          <h1>BatMon</h1>
+          <span>Battery Notification</span>
+        </div>
         <div className="header-actions">
           <span className={`connection-status ${isConnected ? 'connected' : 'disconnected'}`}>
-            {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
+            {isConnected ? 'Connected' : 'Disconnected'}
           </span>
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
             onClick={() => setActiveTab('dashboard')}
           >
             Dashboard
           </button>
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
             onClick={() => setActiveTab('settings')}
           >
@@ -115,6 +118,7 @@ function App() {
         {activeTab === 'dashboard' ? (
           <div className="dashboard">
             <aside className="sidebar">
+              <p className="sidebar-title">Devices</p>
               <DeviceList
                 devices={devices}
                 selectedDeviceId={selectedDeviceId}
@@ -155,7 +159,7 @@ function DeviceDetail({ device, history, loading }: DeviceDetailProps) {
 
   return (
     <div className="device-detail">
-      <div className="device-header">
+      <div className="device-detail-header">
         <div className="device-title">
           <h2>{device.name}</h2>
           <span className="device-model">{device.model}</span>
@@ -169,10 +173,10 @@ function DeviceDetail({ device, history, loading }: DeviceDetailProps) {
       <div className="battery-summary">
         <div className="battery-large">
           <div className="battery-body">
-            <div 
-              className="battery-level-fill" 
-              style={{ 
-                width: `${batteryLevel}%`,
+            <div
+              className="battery-level-fill"
+              style={{
+                height: `${batteryLevel}%`,
                 backgroundColor: batteryLevel <= 10 ? '#ef4444' : batteryLevel <= 20 ? '#f59e0b' : '#22c55e'
               }}
             >
@@ -182,18 +186,33 @@ function DeviceDetail({ device, history, loading }: DeviceDetailProps) {
           <div className="battery-cap">{batteryLevel}%</div>
         </div>
         <div className="battery-info">
-          <p>{isCharging ? '⚡ Charging' : '🔋 Discharging'}</p>
-          {lastReading?.temperature && (
-            <p>Temperature: {(lastReading.temperature / 10).toFixed(1)}°C</p>
+          <p>
+            <span className="info-label">Status</span>
+            <span className="info-value">{isCharging ? '⚡ Charging' : '🔋 Discharging'}</span>
+          </p>
+          {lastReading?.temperature != null && (
+            <p>
+              <span className="info-label">Temperature</span>
+              <span className="info-value">{(lastReading.temperature / 10).toFixed(1)}°C</span>
+            </p>
           )}
-          {lastReading?.voltage && (
-            <p>Voltage: {(lastReading.voltage / 1000).toFixed(2)}V</p>
+          {lastReading?.voltage != null && (
+            <p>
+              <span className="info-label">Voltage</span>
+              <span className="info-value">{(lastReading.voltage / 1000).toFixed(2)}V</span>
+            </p>
           )}
           {lastReading?.health && (
-            <p>Health: {lastReading.health}</p>
+            <p>
+              <span className="info-label">Health</span>
+              <span className="info-value">{lastReading.health}</span>
+            </p>
           )}
           {lastReading?.technology && (
-            <p>Technology: {lastReading.technology}</p>
+            <p>
+              <span className="info-label">Technology</span>
+              <span className="info-value">{lastReading.technology}</span>
+            </p>
           )}
           <p className="last-update">
             Last update: {lastReading ? new Date(lastReading.timestamp).toLocaleString() : 'Never'}
