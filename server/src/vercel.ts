@@ -9,13 +9,9 @@ import { database } from './services/database';
 
 const app = express();
 
-// Initialize database on cold start
-const initPromise = database.initialize();
-if (initPromise && typeof initPromise.then === 'function') {
-  initPromise.catch((err: Error) => {
-    console.error('Database initialization failed:', err);
-  });
-}
+// The database adapter initializes itself when the singleton is created
+// (see services/database.ts). Calling initialize() again here would open a
+// second connection on every cold start, which crashes on serverless.
 
 // Middleware
 app.use(helmet());
@@ -37,13 +33,12 @@ const limiter = rateLimit({
 app.use('/api/', limiter);
 
 // Health check
-app.get('/health', async (req, res) => {
+app.get('/health', async (_req, res) => {
   try {
-    // Test database connection
     await database.getAllDevices();
     res.json({ status: 'ok', timestamp: Date.now(), database: 'connected' });
   } catch (err) {
-    res.status(500).json({ status: 'error', timestamp: Date.now(), database: 'disconnected', error: String(err) });
+    res.status(503).json({ status: 'error', timestamp: Date.now(), database: 'disconnected', error: String(err) });
   }
 });
 

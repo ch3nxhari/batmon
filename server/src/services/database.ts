@@ -22,25 +22,52 @@ interface DatabaseAdapter {
   close(): void | Promise<void>;
 }
 
-let adapter: DatabaseAdapter;
+let adapter: DatabaseAdapter | null = null;
+let initPromise: Promise<void> | null = null;
 
-function getAdapter(): DatabaseAdapter {
-  if (adapter) return adapter;
-
+function createAdapter(): DatabaseAdapter {
   const dbUrl = process.env.DATABASE_URL;
 
   if (dbUrl && dbUrl.startsWith('postgres')) {
-    adapter = new PostgresAdapter(dbUrl);
-  } else {
-    try {
-      adapter = new SqliteAdapter();
-    } catch (e) {
-      throw new Error('Database not configured. Set DATABASE_URL for PostgreSQL or install better-sqlite3 for SQLite.');
-    }
+    return new PostgresAdapter(dbUrl);
   }
 
-  adapter.initialize();
-  return adapter;
+  // Serverless runtimes cannot load the better-sqlite3 native module and have
+  // no persistent disk, so PostgreSQL is required there. Detect this early and
+  // fail with an actionable message instead of crashing the whole function.
+  if (process.env.VERCEL) {
+    throw new Error(
+      'DATABASE_URL is not set. On Vercel you must provide a PostgreSQL connection string (e.g. from Neon or Supabase).'
+    );
+  }
+
+  try {
+    return new SqliteAdapter();
+  } catch {
+    throw new Error('Database not configured. Set DATABASE_URL for PostgreSQL or install better-sqlite3 for SQLite.');
+  }
+}
+
+/**
+ * Returns the shared adapter, creating and initializing it exactly once.
+ * Initialization is awaited by callers so a cold start cannot serve requests
+ * against a half-ready database (which surfaced as FUNCTION_INVOCATION_FAILED).
+ */
+async function getAdapter(): Promise<DatabaseAdapter> {
+  if (adapter) return adapter;
+  if (!initPromise) {
+    initPromise = (async () => {
+      const created = createAdapter();
+      await created.initialize();
+      adapter = created;
+    })().catch((err) => {
+      // Allow a later request to retry instead of caching a broken promise.
+      initPromise = null;
+      throw err;
+    });
+  }
+  await initPromise;
+  return adapter as unknown as DatabaseAdapter;
 }
 
 class SqliteAdapter implements DatabaseAdapter {
@@ -282,8 +309,8 @@ class PostgresAdapter implements DatabaseAdapter {
     `);
   }
 
-  createDevice(device: Device): void {
-    this.pool.query(`
+  async createDevice(device: Device): Promise<void> {
+    await this.pool.query(`
       INSERT INTO devices (id, name, model, android_version, api_key, created_at, last_seen, alert_threshold, critical_threshold, send_interval)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
     `, [device.id, device.name, device.model, device.androidVersion, device.apiKey, device.createdAt, device.lastSeen, device.settings.alertThreshold, device.settings.criticalThreshold, device.settings.sendInterval]);
@@ -304,12 +331,12 @@ class PostgresAdapter implements DatabaseAdapter {
     return rows.map((row: any) => this.mapRowToDevice(row));
   }
 
-  updateDeviceLastSeen(id: string): void {
-    this.pool.query('UPDATE devices SET last_seen = $1 WHERE id = $2', [Date.now(), id]);
+  async updateDeviceLastSeen(id: string): Promise<void> {
+    await this.pool.query('UPDATE devices SET last_seen = $1 WHERE id = $2', [Date.now(), id]);
   }
 
-  deleteDevice(id: string): void {
-    this.pool.query('DELETE FROM devices WHERE id = $1', [id]);
+  async deleteDevice(id: string): Promise<void> {
+    await this.pool.query('DELETE FROM devices WHERE id = $1', [id]);
   }
 
   async insertReading(reading: BatteryReading): Promise<number> {
@@ -410,4 +437,22 @@ class PostgresAdapter implements DatabaseAdapter {
   }
 }
 
-export const database = getAdapter();
+/**
+ * Lazy proxy: the real adapter is created on first use and every method call
+ * awaits initialization first. Importing this module never throws, so a
+ * misconfigured or briefly unreachable database surfaces as a request error
+ * rather than a serverless invocation failure.
+ */
+export const database = new Proxy({} as DatabaseAdapter, {
+  get(_target, prop: string | symbol) {
+    // Keep the object from looking like a thenable to `await`/Promise chaining.
+    if (prop === 'then' || prop === 'constructor' || typeof prop === 'symbol') {
+      return undefined;
+    }
+    return async (...args: unknown[]) => {
+      const instance = await getAdapter();
+      const method = (instance as unknown as Record<string, (...a: unknown[]) => unknown>)[prop];
+      return method.apply(instance, args);
+    };
+  }
+});
