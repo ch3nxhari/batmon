@@ -1,7 +1,10 @@
 package com.batmon.sender
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.batmon.sender.model.Device
 import com.batmon.sender.service.BatteryMonitorService
 import com.batmon.sender.ui.theme.BatteryNotificationTheme
@@ -51,6 +56,57 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Reads the current battery level/charging state from the sticky
+ * ACTION_BATTERY_CHANGED broadcast and keeps it updated while the screen
+ * is composed, so the UI reflects the real system battery.
+ */
+@Composable
+private fun rememberBatteryState(): Pair<Int, Boolean> {
+    val context = LocalContext.current
+    var level by remember { mutableStateOf(readBatteryLevel(context)) }
+    var charging by remember { mutableStateOf(readBatteryCharging(context)) }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val i = intent ?: return
+                val lvl = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+                if (lvl >= 0 && scale > 0) {
+                    level = (lvl * 100 / scale.toFloat()).toInt()
+                }
+                val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
+    return level to charging
+}
+
+private fun readBatteryLevel(context: Context): Int {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return 0
+    val lvl = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+    return if (lvl >= 0 && scale > 0) (lvl * 100 / scale.toFloat()).toInt() else 0
+}
+
+private fun readBatteryCharging(context: Context): Boolean {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    return status == BatteryManager.BATTERY_STATUS_CHARGING ||
+        status == BatteryManager.BATTERY_STATUS_FULL
+}
+
 @Composable
 fun MainScreen() {
     var serverUrl by remember { mutableStateOf("https://your-server.com") }
@@ -58,8 +114,7 @@ fun MainScreen() {
     var sendInterval by remember { mutableStateOf("300") }
     var isMonitoring by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("Not monitoring") }
-    var batteryLevel by remember { mutableStateOf(0) }
-    var isCharging by remember { mutableStateOf(false) }
+    val (batteryLevel, isCharging) = rememberBatteryState()
     var deviceId by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
 
