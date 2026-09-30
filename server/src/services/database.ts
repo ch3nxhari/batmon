@@ -10,6 +10,7 @@ interface DatabaseAdapter {
   getDeviceByApiKey(apiKey: string): Device | null | Promise<Device | null>;
   getAllDevices(): Device[] | Promise<Device[]>;
   updateDeviceLastSeen(id: string): void | Promise<void>;
+  updateDeviceSettings(id: string, settings: Device['settings']): void | Promise<void>;
   deleteDevice(id: string): void | Promise<void>;
   // Battery reading operations
   insertReading(reading: BatteryReading): number | Promise<number>;
@@ -156,6 +157,12 @@ class SqliteAdapter implements DatabaseAdapter {
 
   updateDeviceLastSeen(id: string): void {
     this.db.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').run(Date.now(), id);
+  }
+
+  updateDeviceSettings(id: string, settings: Device['settings']): void {
+    this.db.prepare(`
+      UPDATE devices SET alert_threshold = ?, critical_threshold = ?, send_interval = ? WHERE id = ?
+    `).run(settings.alertThreshold, settings.criticalThreshold, settings.sendInterval, id);
   }
 
   deleteDevice(id: string): void {
@@ -333,6 +340,13 @@ class PostgresAdapter implements DatabaseAdapter {
 
   async updateDeviceLastSeen(id: string): Promise<void> {
     await this.pool.query('UPDATE devices SET last_seen = $1 WHERE id = $2', [Date.now(), id]);
+  }
+
+  async updateDeviceSettings(id: string, settings: Device['settings']): Promise<void> {
+    await this.pool.query(
+      'UPDATE devices SET alert_threshold = $1, critical_threshold = $2, send_interval = $3 WHERE id = $4',
+      [settings.alertThreshold, settings.criticalThreshold, settings.sendInterval, id]
+    );
   }
 
   async deleteDevice(id: string): Promise<void> {

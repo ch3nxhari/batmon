@@ -103,7 +103,7 @@ router.patch('/:id/settings', authenticateDevice, async (req: AuthenticatedReque
   if (sendInterval !== undefined) device.settings.sendInterval = sendInterval;
 
   try {
-    await database.createDevice(device);
+    await database.updateDeviceSettings(device.id, device.settings);
     res.json({ success: true, data: device });
   } catch (error) {
     res.status(500).json({ success: false, error: 'Failed to update settings' });
